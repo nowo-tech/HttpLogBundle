@@ -1338,16 +1338,16 @@
         },
         {
             "name": "nowo-tech/ui-kit-bundle",
-            "version": "v2.79.0",
+            "version": "v2.82.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/UiKitBundle.git",
-                "reference": "468125e1f4b11befab60519bdbfd7d2017fb212f"
+                "reference": "f2541bd97cd07663a389de047915d993eb5d50c4"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/468125e1f4b11befab60519bdbfd7d2017fb212f",
-                "reference": "468125e1f4b11befab60519bdbfd7d2017fb212f",
+                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/f2541bd97cd07663a389de047915d993eb5d50c4",
+                "reference": "f2541bd97cd07663a389de047915d993eb5d50c4",
                 "shasum": ""
             },
             "require": {
@@ -1437,7 +1437,7 @@
                 "issues": "https://github.com/nowo-tech/UiKitBundle/issues",
                 "source": "https://github.com/nowo-tech/UiKitBundle"
             },
-            "time": "2026-11-28T14:35:44+00:00"
+            "time": "2026-12-03T03:20:08+00:00"
         },
         {
             "name": "psr/cache",
