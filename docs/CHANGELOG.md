@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[1.28.0] - 2026-12-15](#1280---2026-12-15)
 - [[1.27.0] - 2026-11-28](#1270---2026-11-28)
 - [[1.26.0] - 2026-11-28](#1260---2026-11-28)
 - [[1.25.0] - 2026-11-22](#1250---2026-11-22)
@@ -61,6 +62,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.28.0] - 2026-12-15
+
 ### Added
 
 - **Runtime settings through a provider port (REQ-RUNTIME-004, 1.28.0).** `Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface::current(): HttpLogConfig` serves the admin list page size (`web_ui.page_size`) and a longer retention of the `web` scope (`retention.days`). `HttpLogAdminController` and `PurgeHttpLogService` ask it on every use (an optional trailing constructor argument), so a stored value applies to the next request or purge without a cache clear or a worker restart. The default `ConfiguredHttpLogConfigProvider` overrides nothing (no change for a host that does not opt in).
@@ -71,6 +74,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Demo: Symfony 8.2.
 
+[1.28.0]: https://github.com/nowo-tech/HttpLogBundle/releases/tag/v1.28.0
 
 ## [1.27.0] - 2026-11-28
 
