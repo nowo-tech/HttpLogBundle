@@ -61,6 +61,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Runtime settings through a provider port (REQ-RUNTIME-004, 1.28.0).** `Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface::current(): HttpLogConfig` serves the admin list page size (`web_ui.page_size`) and a longer retention of the `web` scope (`retention.days`). `HttpLogAdminController` and `PurgeHttpLogService` ask it on every use (an optional trailing constructor argument), so a stored value applies to the next request or purge without a cache clear or a worker restart. The default `ConfiguredHttpLogConfigProvider` overrides nothing (no change for a host that does not opt in).
+- `runtime_settings.source: config|instance_settings` (env-only). `instance_settings` registers `InstanceSettingsHttpLogConfigProvider` and the `http_log` section of `nowo-tech/instance-settings-bundle` (`^1.25`, dev dependency and `suggest`, `conflict` `<1.25`); the build fails when it is chosen and the bundle is absent. A store that cannot be read falls back to the configuration and logs the exception class only.
+- `HttpLogSettings::SETTINGS` / `settings()` declare every configuration key (key, type, default, secret, env-only, class); a test keeps the list and the table in docs/CONFIGURATION.md in step with the configuration tree. Seven translations of the section labels.
+
 ### Changed
 
 - Demo: Symfony 8.2.

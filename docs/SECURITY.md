@@ -10,6 +10,7 @@ Security considerations for HTTP log capture, storage, and the admin UI.
 - [Body capture defaults](#body-capture-defaults)
 - [Admin UI guard (REQ-UI-002)](#admin-ui-guard-req-ui-002)
 - [Secrets and credentials](#secrets-and-credentials)
+- [Runtime settings (REQ-RUNTIME-004)](#runtime-settings-req-runtime-004)
 - [Operational guidance](#operational-guidance)
 - [Release security checklist (12.4.1)](#release-security-checklist-1241)
 - [AI security audit](#ai-security-audit)
@@ -112,6 +113,10 @@ Setting `allow_unauthenticated: true` is supported for local demos only.
 - **Do not** commit exported CSV/JSON logs containing production data.
 - Store the SQLite/DB file with appropriate filesystem permissions.
 - Review `ignore_path_prefixes` so health checks and auth callbacks are excluded if they carry tokens in query strings.
+
+## Runtime settings (REQ-RUNTIME-004)
+
+Only two plain values can come from the database (1.28): the admin list page size (clamped 1..200) and a longer retention of the `web` scope (clamped 1..3650 days). The stored retention is a floor, `max(stored, configured)`: it can keep rows longer, never delete them sooner, and a configured `null` (no purge) is never switched on by a stored value. Everything else is env-only and never read from the database: security controls (`security.*`, `conflict_response.*`), capture and redaction (`capture.*`, `redaction.*`, `personal_data.*`, the client IP and user of a channel), resource limits and throttles, the retention of the named channels, `outbound`, `mailer` and the rollup, compile-time wiring and UI classes. The bundle owns no secret and the port makes no outbound request. Every value from a provider is validated and clamped; a store that cannot be read falls back to the configuration and logs the exception class only.
 
 ## Operational guidance
 

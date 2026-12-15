@@ -65,6 +65,10 @@ nowo_http_log:
         # null = UiKit admin layout (nowo_ui_kit.layouts.admin); CSS stack / icons / theme come from nowo_ui_kit.
         layout_template: null
         page_size: 50
+    # 1.28 (REQ-RUNTIME-004): config (default) or instance_settings = serve web_ui.page_size and retention.days from the
+    # "http_log" section of nowo-tech/instance-settings-bundle (^1.25). Env-only.
+    # runtime_settings:
+    #     source: config
     security:
         access_roles:
             - ROLE_ADMIN

@@ -48,6 +48,10 @@ use Nowo\HttpLogBundle\Security\ConfigurableHttpLogAccessChecker;
 use Nowo\HttpLogBundle\Security\HttpLogAccessCheckerInterface;
 use Nowo\HttpLogBundle\Service\HttpLogRecorder;
 use Nowo\HttpLogBundle\Service\PurgeHttpLogService;
+use Nowo\HttpLogBundle\Settings\ConfiguredHttpLogConfigProvider;
+use Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface;
+use Nowo\HttpLogBundle\Settings\HttpLogRuntimeSettingsSection;
+use Nowo\HttpLogBundle\Settings\InstanceSettingsHttpLogConfigProvider;
 use Nowo\HttpLogBundle\Usage\HttpLogBuffer;
 use Nowo\HttpLogBundle\Usage\HttpLogChannel;
 use Nowo\HttpLogBundle\Usage\HttpLogUsageReader;
@@ -56,6 +60,8 @@ use Nowo\HttpLogBundle\Usage\UsageBufferFlushSubscriber;
 use Nowo\HttpLogBundle\Usage\UsageCaptureSink;
 use Nowo\HttpLogBundle\Usage\UsageEntryWriter;
 use Nowo\HttpLogBundle\View\AdminChrome;
+use Nowo\InstanceSettingsBundle\NowoInstanceSettingsBundle;
+use Nowo\InstanceSettingsBundle\Settings\InstanceSettingsInterface;
 use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
 use Nowo\TransactionDoctrine\WriteUnit\CommitLedger;
 use Nowo\TransactionDoctrine\WriteUnit\Dbal\CommitTrackingMiddleware;
@@ -136,9 +142,12 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
 
     /**
      * @param array<string, array{0: string, 1: string}> $requiredSymbols {@see REQUIRED_SYMBOLS}
+     * @param string $instanceSettingsInterface InstanceSettings interface to probe (tests pass another one)
      */
-    public function __construct(private readonly array $requiredSymbols = self::REQUIRED_SYMBOLS)
-    {
+    public function __construct(
+        private readonly array $requiredSymbols = self::REQUIRED_SYMBOLS,
+        private readonly string $instanceSettingsInterface = InstanceSettingsInterface::class,
+    ) {
     }
 
     public function prepend(ContainerBuilder $container): void
@@ -449,6 +458,9 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
         $loader->load('services.yaml');
 
         $config = $this->processConfiguration(new Configuration(), $configs);
+        /** @var array{source: string} $runtimeSettings */
+        $runtimeSettings = $config['runtime_settings'];
+        $this->registerConfigProvider($container, $runtimeSettings['source']);
 
         if (
             $config['web_ui']['enabled']
@@ -1004,6 +1016,29 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
             ->addTag('monolog.logger', ['channel' => self::LOGGER_CHANNEL]));
         $container->getDefinition(HttpLogSubscriber::class)
             ->setArgument('$inbound', new Reference(InboundRequestRecorder::class));
+    }
+
+    /**
+     * 1.28 (REQ-RUNTIME-004): the settings port. {@see ConfiguredHttpLogConfigProvider} overrides nothing; with
+     * `runtime_settings.source: instance_settings` the Instance Settings provider and its `http_log` section are
+     * registered instead. The alias is set here, so a host alias in its own services wins.
+     */
+    private function registerConfigProvider(ContainerBuilder $container, string $source): void
+    {
+        $container->setDefinition(ConfiguredHttpLogConfigProvider::class, new Definition(ConfiguredHttpLogConfigProvider::class));
+        $default = ConfiguredHttpLogConfigProvider::class;
+        if ($source === 'instance_settings') {
+            if (!interface_exists($this->instanceSettingsInterface)) {
+                throw new InvalidConfigurationException('nowo_http_log.runtime_settings.source is "instance_settings", but nowo-tech/instance-settings-bundle is not installed. Install and enable it, or use source "config".');
+            }
+            $container->setDefinition(InstanceSettingsHttpLogConfigProvider::class, new Definition(InstanceSettingsHttpLogConfigProvider::class, [
+                new Reference(InstanceSettingsInterface::class),
+                new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            ]));
+            $container->setDefinition(HttpLogRuntimeSettingsSection::class, (new Definition(HttpLogRuntimeSettingsSection::class))->addTag(NowoInstanceSettingsBundle::SECTION_TAG));
+            $default = InstanceSettingsHttpLogConfigProvider::class;
+        }
+        $container->setAlias(HttpLogConfigProviderInterface::class, $default)->setPublic(true);
     }
 
     public function getAlias(): string

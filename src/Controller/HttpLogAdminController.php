@@ -24,6 +24,7 @@ use Nowo\HttpLogBundle\Security\HttpLogChannelAccessCheckerInterface;
 use Nowo\HttpLogBundle\Service\ExportFileStore;
 use Nowo\HttpLogBundle\Service\ExportHttpLogService;
 use Nowo\HttpLogBundle\Service\PurgeHttpLogService;
+use Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface;
 use Nowo\HttpLogBundle\Usage\HttpLogChannel;
 use Nowo\HttpLogBundle\View\AdminPages;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -105,6 +106,8 @@ final class HttpLogAdminController extends AbstractController
         private readonly ?ExportFileStore $exportStore = null,
         /** @var list<string> HL-1 usage channels enabled (outbound, mailer); empty = usage columns not mapped. */
         private readonly array $usageChannels = [],
+        // 1.28 (REQ-RUNTIME-004): asked on every request for the page size; null = web_ui.page_size only.
+        private readonly ?HttpLogConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -132,7 +135,7 @@ final class HttpLogAdminController extends AbstractController
         $result = $this->repository->findListRows(
             $this->withChannelAccess($criteria),
             $page,
-            $this->pageSize,
+            $this->pageSize(),
             HttpLogListCursor::fromString($request->query->get(HttpLogListCursor::PARAM)),
         );
         $page = $result['page'];
@@ -158,7 +161,7 @@ final class HttpLogAdminController extends AbstractController
                 $result['items'],
                 $result['total'],
                 $page,
-                $this->pageSize,
+                $this->pageSize(),
                 $filterForm->createView(),
                 $exportForms,
                 $purgeForm,
@@ -466,6 +469,14 @@ final class HttpLogAdminController extends AbstractController
     private function canPurge(): bool
     {
         return $this->allowUnauthenticated || $this->accessChecker->canPurge($this->getUser());
+    }
+
+    /**
+     * 1.28 (REQ-RUNTIME-004): the stored page size, else `web_ui.page_size`; read on every request.
+     */
+    private function pageSize(): int
+    {
+        return $this->settings?->current()->effectivePageSize($this->pageSize) ?? $this->pageSize;
     }
 
     private function denyUnlessGrantedAdmin(): void

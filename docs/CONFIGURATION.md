@@ -25,6 +25,7 @@ All options live under the root key `nowo_http_log` (alias `nowo_http_log`).
 - [messenger](#messenger)
 - [conflict_response](#conflict_response)
 - [Messenger retry and failure transport](#messenger-retry-and-failure-transport)
+- [Runtime settings (REQ-RUNTIME-004)](#runtime-settings-req-runtime-004)
 - [Environment-specific examples](#environment-specific-examples)
 
 ## Full YAML tree
@@ -672,6 +673,191 @@ framework:
 
 Usage payloads carry only the allowlisted fields of a row, so a message in the failure transport holds no more than
 the row would.
+
+## Runtime settings (REQ-RUNTIME-004)
+
+Since 1.28 the admin list page size and the retention of the `web` scope are served by one port,
+`Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface::current(): HttpLogConfig`. `HttpLogAdminController` and
+`PurgeHttpLogService` ask it on every use, never when the container is built, so a value saved in the database applies
+to the next request or purge without a cache clear or a worker restart (FrankenPHP worker mode, no kernel reset).
+`HttpLogConfig` validates every value: a provider is never trusted. The same list is exposed in code as
+`HttpLogSettings::SETTINGS` / `settings()`, and `HttpLogSettings::runtimeKeys()` lists the keys the port serves; a test
+keeps the table below in step with the configuration tree (every key is listed).
+
+`runtime_settings.source` (env-only, default `config`) selects the default provider: `config` overrides nothing (the
+1.27 behaviour), `instance_settings` serves the `http_log` section of `nowo-tech/instance-settings-bundle` (`^1.25`).
+The build fails when `instance_settings` is chosen and that bundle is absent. A host can also alias the port to its own
+provider.
+
+**Classification (REQ-RUNTIME-004 rule 6).** Only a plain display or business value is DB-capable. Everything else is
+env-only, read when the container is built and never from the database: resource limits and throttles, security and
+privacy controls, compile-time wiring, UI classes and templates, and the retention of every scope except `web`.
+
+### Served by the port (may come from the database)
+
+| Key | Type and range | Default | Secret | Env-only | An invalid value |
+| --- | --- | --- | --- | --- | --- |
+| `page_size` (configuration `web_ui.page_size`) | int, 1..200 | the configuration (`50`) | no | no | clamped; a stored non-integer means no override |
+| `retention_days` (configuration `retention.days`) | int, 1..3650 days | the configuration (`30`) | no | no | clamped; a stored non-integer means no override |
+
+`retention_days` is a floor for the `web` scope: the effective retention is `max(stored, retention.days)`. It can keep
+rows longer, never delete them sooner. With `retention.days: null` (keep forever) a stored value is ignored. The
+retention of named channels, `outbound`, `mailer` and the rollup is env-only. `web_ui.page_size` also feeds the legacy
+Twig global `nowo_http_log_page_size`, which keeps the configured value (it is set when the container is built).
+
+### Every setting
+
+`Class`: *display* (DB-capable), *wiring*, *security*, *privacy*, *limit*, *retention*, *secret* or *ui* (a UI value
+kept env-only for now). `Env-only` = read when the container is built, never from the database. The bundle owns no
+secret and makes no outbound request.
+
+| Key | Type | Default | Secret | Env-only | Class and why |
+| --- | --- | --- | --- | --- | --- |
+| `enabled` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `environments` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `async` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `sampling_rate` | float | `1` | no | yes | resource limit / timeout / throttle |
+| `track_sub_requests` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `ignore_routes` | list | `["_wdt", "_profiler", "web_profiler*", "nowo_http_log_*"]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `ignore_path_prefixes` | list | `["/admin/http-log"]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `ignore_default_path_prefixes` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `ignore_unrouted` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `capture.request_headers` | bool | `true` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `capture.request_body` | bool | `false` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `capture.response_headers` | bool | `true` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `capture.client_ip` | bool | `true` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `capture.user` | bool | `true` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `capture.max_body_bytes` | int | `65536` | no | yes | resource limit / timeout / throttle |
+| `capture.response_body_by_type.html` | bool | `false` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `capture.response_body_by_type.json` | bool | `true` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `capture.response_body_by_type.soap` | bool | `true` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `capture.response_body_by_type.xml` | bool | `true` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `capture.response_body_by_type.text` | bool | `false` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `capture.response_body_by_type.binary` | bool | `false` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `capture.response_body_by_type.other` | bool | `false` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `redaction.headers` | list | `["Authorization", "Cookie", "Set-Cookie", "X-Api-Key"]` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `redaction.query_params` | list | `["password", "_password", "token", "_token", "_csrf_token", "api_key"]` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `redaction.credential_headers` | list | `[]` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `redaction.context_headers` | list | `["accept", "accept-language", "content-type", "user-agent", "x-request-id"]` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `redaction.context_attributes` | list | `[]` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `redaction.json_paths` | list | `["*.password", "*._password", "*.token", "*._token", "*._csrf_token", "*.value"]` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `retention.days` | int|null | `30` | no | **no** | display / business value (DB-capable) |
+| `retention.purge_batch_size` | int | `1000` | no | yes | resource limit / timeout / throttle |
+| `personal_data.enabled` | bool | `false` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `personal_data.export_limit` | int | `1000` | no | yes | resource limit / timeout / throttle |
+| `personal_data.subject_resolver` | string | - | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `doctrine.table_name_prefix` | string | `nowo_http_log_` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `doctrine.table_prefix` | string | `""` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `doctrine.register_mapping` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `doctrine.mapping_type` | enum | `attribute` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `doctrine.entity_manager` | string | - | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `export.formats` | map | `["csv", "json"]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `export.max_sync_rows` | int | `1000` | no | yes | resource limit / timeout / throttle |
+| `export.directory` | string | `%kernel.project_dir%/var/http-log/exports` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `export.ttl_hours` | int | `24` | no | yes | resource limit / timeout / throttle |
+| `web_ui.enabled` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `web_ui.path_prefix` | string | `/admin/http-log` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `web_ui.icon_set` | string | `bootstrap-icons` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.layout_template` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_framework` | enum | `bootstrap5` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.page_size` | int | `50` | no | **no** | display / business value (DB-capable) |
+| `web_ui.filter_match` | enum | `contains` | no | yes | resource limit / timeout / throttle |
+| `web_ui.templates.index` | string | `@NowoHttpLogBundle/admin/index.html.twig` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.templates.show` | string | `@NowoHttpLogBundle/admin/show.html.twig` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.templates.filter` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.templates.pagination` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.filter` | string | `nowo-ui-filter card mb-4` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.filter_body` | string | `card-body` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.filter_form` | string | `nowo-ui-filter-form row g-2 align-items-end` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.btn_filter` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.results` | string | `""` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.toolbar` | string | `nowo-ui-toolbar d-flex justify-content-between align-items-center mb-3` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.summary` | string | `nowo-ui-summary mb-0` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.actions` | string | `nowo-ui-actions` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.action_form` | string | `d-inline` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.action_form_gap` | string | `ms-1` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.btn_export` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.btn_purge` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.table_wrapper` | string | `nowo-ui-table-wrap table-responsive` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.table` | string | `table table-striped table-sm nowo-ui-table` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.table_head_row` | string | `""` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.table_head_cell` | string | `""` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.table_row` | string | `""` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.table_cell` | string | `""` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.method_badge` | string | `badge bg-secondary` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.path_cell` | string | `text-truncate` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.row_actions` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.btn_view` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.empty_cell` | string | `text-muted` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.pagination` | string | `nowo-ui-pagination mt-3` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.pagination_list` | string | `pagination` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.page_item` | string | `page-item` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.page_link` | string | `page-link` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.show` | string | `""` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.back` | string | `nowo-ui-back mb-3` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.back_link` | string | `""` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.details` | string | `row nowo-ui-details` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.detail_term` | string | `col-sm-3` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.detail_value` | string | `col-sm-9` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.section_title` | string | `h5 nowo-ui-section-title` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.code` | string | `nowo-ui-code bg-light p-3` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.delete_form` | string | `mt-4` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.css_classes.btn_delete` | string | - | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.attributes.*` | map | `[]` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.ui_kit_stylesheet` | bool | `true` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.header_actions` | enum | `toolbar` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.filter_actions` | enum | `scaffold` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.header_actions_in_layout` | bool | `false` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.confirm_attributes` | map | `[]` | no | yes | UI value kept env-only for now (owner question) |
+| `web_ui.ui_kit_row_actions` | bool | `false` | no | yes | UI value kept env-only for now (owner question) |
+| `channels.*.path_prefixes` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `channels.*.routes` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `channels.*.exclude_path_prefixes` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `channels.*.exclude_routes` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `channels.*.sampling_rate` | float | `1` | no | yes | resource limit / timeout / throttle |
+| `channels.*.error_status_min` | int | `400` | no | yes | resource limit / timeout / throttle |
+| `channels.*.retention_days` | int|null | `30` | no | yes | retention window of a scope that is not served by the port (owner question) |
+| `channels.*.client_ip` | enum | `truncated` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `channels.*.user` | bool | `true` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
+| `channels.*.rollup` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.enabled` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.clients` | list | `["*"]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.exclude_clients` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.sampling_rate` | float | `1` | no | yes | resource limit / timeout / throttle |
+| `outbound.retention_days` | int|null | `30` | no | yes | retention window of a scope that is not served by the port (owner question) |
+| `outbound.record_unmapped` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.default_path_depth` | int | `2` | no | yes | resource limit / timeout / throttle |
+| `outbound.path_words` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.exclude_hosts` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.decoration_priority` | int | `-1024` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.providers.*.clients` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.providers.*.hosts` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.providers.*.path_templates` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.providers.*.path_depth` | int | - | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.providers.*.per_call` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.providers.*.rollup` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.providers.*.error_code.paths` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.providers.*.error_code.prefix` | string | `""` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `mailer.enabled` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `mailer.retention_days` | int|null | `30` | no | yes | retention window of a scope that is not served by the port (owner question) |
+| `mailer.providers.*.schemes` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `mailer.rollup` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `rollup.enabled` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `rollup.retention_months` | int|null | `13` | no | yes | retention window of a scope that is not served by the port (owner question) |
+| `rollup.dedupe_days` | int | `7` | no | yes | resource limit / timeout / throttle |
+| `rollup.web` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `correlation.use_provider` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `correlation.columns` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `correlation.upstream_headers` | list | `["X-Request-Id", "X-Correlation-Id", "traceparent"]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `messenger.middleware` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `messenger.propagate_tenant` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `conflict_response.status` | int | - | no | yes | security control (it decides who is signed in, locked out or kept, who may see data, or deletes data) |
+| `conflict_response.retry_after` | int | - | no | yes | resource limit / timeout / throttle |
+| `conflict_response.commit_tracking` | enum | `off` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `security.access_roles` | list | `["ROLE_ADMIN"]` | no | yes | security control (it decides who is signed in, locked out or kept, who may see data, or deletes data) |
+| `security.access_checker` | string | - | no | yes | security control (it decides who is signed in, locked out or kept, who may see data, or deletes data) |
+| `security.allow_unauthenticated` | bool | `false` | no | yes | security control (it decides who is signed in, locked out or kept, who may see data, or deletes data) |
+| `runtime_settings.source` | enum | `config` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 
 ## Environment-specific examples
 

@@ -395,6 +395,7 @@ final class Configuration implements ConfigurationInterface
                 ->append($this->mailerNode())
                 ->append($this->rollupNode())
                 ->append($this->correlationNode())
+                ->append($this->runtimeSettingsNode())
                 ->arrayNode('messenger')
                     ->info('Context propagation for outbound and mailer rows (HL-1 §6.4).')
                     ->addDefaultsIfNotSet()
@@ -594,6 +595,27 @@ final class Configuration implements ConfigurationInterface
         }
 
         return false;
+    }
+
+    /**
+     * 1.28 (REQ-RUNTIME-004): where the runtime settings (web_ui.page_size, retention.days) come from. Env-only:
+     * compile-time wiring.
+     */
+    private function runtimeSettingsNode(): ArrayNodeDefinition
+    {
+        $node = (new TreeBuilder('runtime_settings'))->getRootNode();
+        $node
+            ->info('1.28 (REQ-RUNTIME-004): where the runtime settings (web_ui.page_size, retention.days) come from. Env-only: compile-time wiring.')
+            ->addDefaultsIfNotSet()
+            ->children()
+                ->enumNode('source')
+                    ->info('config = the bundle configuration and env, the 1.27 behaviour; instance_settings = the "http_log" section of nowo-tech/instance-settings-bundle over the bundle configuration. A host can also alias HttpLogConfigProviderInterface to its own provider.')
+                    ->values(['config', 'instance_settings'])
+                    ->defaultValue('config')
+                ->end()
+            ->end();
+
+        return $node;
     }
 
     /** Daily rollup (HL-1 §9): counters per UTC day, channel, provider, credential and tenant, counted exactly once. */
