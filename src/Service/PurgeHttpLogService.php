@@ -10,6 +10,7 @@ use Nowo\HttpLogBundle\DependencyInjection\Configuration;
 use Nowo\HttpLogBundle\Doctrine\PurgeConflict;
 use Nowo\HttpLogBundle\Repository\HttpLogEntryRepository;
 use Nowo\HttpLogBundle\Rollup\UsageRollupStore;
+use Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface;
 use Nowo\HttpLogBundle\Usage\HttpLogChannel;
 use Psr\Clock\ClockInterface;
 use Throwable;
@@ -48,6 +49,8 @@ final readonly class PurgeHttpLogService
         private array $retentionConfig,
         private array $channelRetention = [],
         private ?UsageRollupStore $rollup = null,
+        // 1.28 (REQ-RUNTIME-004): asked on every purge for a longer `web` retention; null = retention.days only.
+        private ?HttpLogConfigProviderInterface $settings = null,
     ) {
     }
 
@@ -65,7 +68,7 @@ final readonly class PurgeHttpLogService
             return array_sum($this->purgeScopes([], null, $dryRun));
         }
 
-        $days = $daysOverride ?? $this->retentionConfig['days'] ?? null;
+        $days = $daysOverride ?? $this->webRetentionDays();
         if ($days === null) {
             return 0;
         }
@@ -208,9 +211,20 @@ final readonly class PurgeHttpLogService
     {
         $days = array_key_exists($scope, $this->channelRetention)
             ? $this->channelRetention[$scope]
-            : ($this->retentionConfig['days'] ?? null);
+            : $this->webRetentionDays();
 
         return is_int($days) ? $days : null;
+    }
+
+    /**
+     * `retention.days`, lengthened (never shortened) by a stored value; null stays null (no purge).
+     */
+    private function webRetentionDays(): ?int
+    {
+        $configured = $this->retentionConfig['days'] ?? null;
+        $configured = is_int($configured) ? $configured : null;
+
+        return $this->settings?->current()->effectiveRetentionDays($configured) ?? $configured;
     }
 
     private function batchSize(): int

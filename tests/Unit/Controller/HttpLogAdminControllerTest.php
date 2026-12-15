@@ -16,6 +16,9 @@ use Nowo\HttpLogBundle\Security\HttpLogAccessCheckerInterface;
 use Nowo\HttpLogBundle\Service\ExportFileStore;
 use Nowo\HttpLogBundle\Service\ExportHttpLogService;
 use Nowo\HttpLogBundle\Service\PurgeHttpLogService;
+use Nowo\HttpLogBundle\Settings\HttpLogConfig;
+use Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface;
+use Nowo\HttpLogBundle\Tests\Support\MutableHttpLogConfigProvider;
 use Nowo\UiKitBundle\View\Action;
 use Nowo\UiKitBundle\View\Confirm;
 use Nowo\UiKitBundle\View\ListPage;
@@ -117,6 +120,42 @@ final class HttpLogAdminControllerTest extends TestCase
         $response = $controller->index($request);
 
         self::assertSame('index', $response->getContent());
+    }
+
+    #[Test]
+    public function indexAsksThePortForThePageSizeOnEveryRequest(): void
+    {
+        $provider = new MutableHttpLogConfigProvider();
+        $seen     = [];
+
+        $repository = $this->createMock(HttpLogEntryRepository::class);
+        $repository->method('findListRows')
+            ->willReturnCallback(static function (array $criteria, int $page, int $pageSize) use (&$seen): array {
+                $seen[] = $pageSize;
+
+                return ['items' => [], 'total' => 0, 'total_capped' => false, 'page' => 1, 'cursor' => null];
+            });
+        $twig = $this->createMock(Environment::class);
+        $twig->method('render')->willReturn('index');
+
+        foreach ([new HttpLogConfig(7), new HttpLogConfig(500), new HttpLogConfig()] as $next) {
+            $provider->config = $next;
+            $request          = Request::create('/admin/http-log', 'GET');
+            $form             = $this->createMock(FormInterface::class);
+            $form->method('isSubmitted')->willReturn(false);
+            $form->method('createView')->willReturn(new FormView());
+            $controller = $this->createController(
+                request: $request,
+                repository: $repository,
+                formFactory: $this->createIndexFormFactory($form),
+                twig: $twig,
+                settings: $provider,
+            );
+            $controller->index($request);
+        }
+
+        // 7 stored, then 200 (a stored 500 is clamped), then no override: the configured 20, all on one controller class.
+        self::assertSame([7, 200, 20], $seen);
     }
 
     #[Test]
@@ -948,6 +987,7 @@ final class HttpLogAdminControllerTest extends TestCase
         ?TranslatorInterface $translator = null,
         array $exportFormats = ['csv', 'json'],
         ?ExportFileStore $exportStore = null,
+        ?HttpLogConfigProviderInterface $settings = null,
     ): HttpLogAdminController {
         $request ??= Request::create('/admin/http-log', 'GET');
         $session = new Session(new MockArraySessionStorage());
@@ -990,6 +1030,8 @@ final class HttpLogAdminControllerTest extends TestCase
             $exportFormats,
             $router,
             $exportStore,
+            [],
+            $settings,
         );
         $controller->setContainer($container);
 

@@ -5,6 +5,7 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 1.28.0](#to-1280)
 - [To 1.27.0](#to-1270)
   - [Correlation ids (nowo-tech/correlation-contract)](#correlation-ids-nowo-techcorrelation-contract)
   - [`correlation_id` and `upstream_id` columns (opt-in)](#correlation_id-and-upstream_id-columns-opt-in)
@@ -87,6 +88,24 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
   - [From this version onward](#from-this-version-onward)
 
 ## Unreleased
+
+## To 1.28.0
+
+From **1.27.0**: nothing to do. The new `runtime_settings.source` defaults to `config`, the 1.27 behaviour.
+
+To serve the page size and a longer web retention from the database:
+
+```bash
+composer require nowo-tech/instance-settings-bundle:^1.25
+```
+
+```yaml
+nowo_http_log:
+    runtime_settings:
+        source: instance_settings
+```
+
+Leave a field of the `http_log` settings section empty to keep the configuration. The stored retention is only a floor: the effective retention of the `web` scope is `max(stored, retention.days)`, and `retention.days: null` (keep forever) is never overridden. Every other setting stays in the configuration (see [Runtime settings](CONFIGURATION.md#runtime-settings-req-runtime-004)). A host with its own store aliases `Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface` to its service instead.
 
 ## To 1.27.0
 

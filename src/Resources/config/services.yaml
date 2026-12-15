@@ -13,6 +13,8 @@ services:
             - '../../Message/'
             - '../../View/'
             - '../../NowoHttpLogBundle.php'
+            # 1.28 (REQ-RUNTIME-004): the settings port is registered by NowoHttpLogExtension (config or instance_settings).
+            - '../../Settings/'
             - '../../Controller/'
             # HL-1 usage capture: registered by the extension, only for the features a host enables.
             - '../../Context/'
@@ -107,6 +109,8 @@ services:
         arguments:
             $retentionConfig: '%nowo_http_log.retention%'
             $channelRetention: '%nowo_http_log.usage.channel_retention%'
+            # 1.28 (REQ-RUNTIME-004): asked on every purge; the extension aliases it (config or instance_settings).
+            $settings: '@Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface'
 
     # Public API for personal-data erasure (GDPR): hosts never run SQL on the bundle table.
     # LY-L2: skip list of the values erased in the current request / command / message (reset at every boundary).
@@ -151,6 +155,8 @@ services:
             $allowUnauthenticated: '%nowo_http_log.security.allow_unauthenticated%'
             $maxSyncExportRows: '%nowo_http_log.export.max_sync_rows%'
             $pageSize: '%nowo_http_log.web_ui.page_size%'
+            # 1.28 (REQ-RUNTIME-004): asked on every request; the extension aliases it (config or instance_settings).
+            $settings: '@Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface'
             $webUi: '%nowo_http_log.web_ui%'
             $exportFormats: '%nowo_http_log.export.formats%'
             $usageChannels: '%nowo_http_log.usage.channels%'
