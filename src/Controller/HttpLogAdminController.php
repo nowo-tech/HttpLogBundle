@@ -48,15 +48,17 @@ use function array_values;
 use function fclose;
 use function filter_var;
 use function fread;
-use function fstat;
+use function flush;
 use function in_array;
 use function is_array;
 use function is_int;
 use function is_scalar;
 use function is_string;
 use function max;
+use function min;
 use function sprintf;
 use function str_ends_with;
+use function strlen;
 use function strtr;
 use function strval;
 
@@ -266,16 +268,24 @@ final class HttpLogAdminController extends AbstractController
         $this->denyUnlessGrantedExport();
 
         // streamed from the store (a file, a bucket object): never read into memory as a whole
-        $stream = $this->exportStore()->openRead($name, $this->allowedChannels());
+        $store    = $this->exportStore();
+        $channels = $this->allowedChannels();
+        $stream   = $store->openRead($name, $channels);
         if ($stream === null) {
             throw $this->createNotFoundException();
         }
-        $format   = str_ends_with($name, '.json') ? ExportFormat::Json : ExportFormat::Csv;
-        $stat     = fstat($stream);
-        $response = new StreamedResponse(static function () use ($stream): void {
+        $format = str_ends_with($name, '.json') ? ExportFormat::Json : ExportFormat::Csv;
+        // the store's own answer, not the stream's metadata (a custom stream may report anything): at most that many
+        // bytes are sent, and an unknown size sends no Content-Length
+        $size     = $store->size($name, $channels);
+        $response = new StreamedResponse(static function () use ($stream, $size): void {
+            $remaining = $size;
+
             try {
-                while (($chunk = fread($stream, 65536)) !== false && $chunk !== '') {
+                while (($remaining === null || $remaining > 0) && ($chunk = fread($stream, $remaining === null ? 65536 : min(65536, $remaining))) !== false && $chunk !== '') {
                     echo $chunk;
+                    flush();
+                    $remaining = $remaining === null ? null : $remaining - strlen($chunk);
                 }
             } finally {
                 fclose($stream);
@@ -284,8 +294,8 @@ final class HttpLogAdminController extends AbstractController
             'Content-Type'  => $format === ExportFormat::Json ? 'application/json' : 'text/csv',
             'Cache-Control' => 'private, no-store',
         ]);
-        if (is_array($stat) && $stat['size'] > 0) {
-            $response->headers->set('Content-Length', (string) $stat['size']);
+        if ($size !== null && $size > 0) {
+            $response->headers->set('Content-Length', (string) $size);
         }
         $response->headers->set('Content-Disposition', $response->headers->makeDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, sprintf('http-log-export.%s', $format->value)));
 

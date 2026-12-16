@@ -112,7 +112,8 @@ abstract class ExportStoreContractTestCase extends TestCase
     {
         $store = $this->createStore();
 
-        foreach (['../etc/passwd', 'x.csv', str_repeat('c', 32) . '.csv'] as $name) {
+        $real = $this->finished($store, ExportFormat::Csv, null);
+        foreach (['../etc/passwd', 'x.csv', str_repeat('c', 32) . '.csv', $real . "\n"] as $name) {
             self::assertNull($store->openRead($name));
             self::assertNull($store->size($name));
             self::assertFalse($store->delete($name));

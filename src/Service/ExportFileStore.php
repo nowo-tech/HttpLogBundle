@@ -21,6 +21,7 @@ use function chmod;
 use function fclose;
 use function file_get_contents;
 use function file_put_contents;
+use function file_exists;
 use function filemtime;
 use function filesize;
 use function fopen;
@@ -187,7 +188,15 @@ final readonly class ExportFileStore implements ExportStoreInterface
     {
         $deleted = 0;
         foreach ($this->entries() as $entry) {
-            if (preg_match(self::NAME_PATTERN, $this->baseName($entry)) === 1 && unlink($this->path($entry)) && !str_ends_with($entry, self::CHANNELS_SUFFIX)) {
+            if (preg_match(self::NAME_PATTERN, $this->baseName($entry)) !== 1) {
+                continue;
+            }
+            $path = $this->path($entry);
+            // already gone (a concurrent purge or erasure) is success; still there after the attempt is a failure
+            if (!@unlink($path) && file_exists($path)) {
+                throw new RuntimeException(sprintf('Unable to delete HTTP log export file "%s".', $entry));
+            }
+            if (!str_ends_with($entry, self::CHANNELS_SUFFIX)) {
                 ++$deleted;
             }
         }

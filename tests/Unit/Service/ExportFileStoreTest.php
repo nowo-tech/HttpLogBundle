@@ -316,4 +316,32 @@ final class ExportFileStoreTest extends TestCase
     {
         self::assertSame(0, (new ExportFileStore($this->dir))->deleteAll());
     }
+
+    #[Test]
+    public function deleteAllFailsLoudlyWhenAnExportCannotBeDeleted(): void
+    {
+        $store = new ExportFileStore($this->dir);
+        $store->reserve(ExportFormat::Csv);
+        $stuck = $this->dir . '/' . str_repeat('e', 32) . '.csv';
+        mkdir($stuck); // a directory cannot be unlinked, whoever runs the test
+
+        try {
+            $this->expectException(RuntimeException::class);
+            $store->deleteAll();
+        } finally {
+            rmdir($stuck);
+        }
+    }
+
+    #[Test]
+    public function deleteAllSilentlyToleratesAnExportThatIsAlreadyGone(): void
+    {
+        $store = new ExportFileStore($this->dir);
+        $name  = $store->reserve(ExportFormat::Csv, ['web']);
+        file_put_contents($store->partialPath($name), 'x');
+        $store->complete($name);
+
+        self::assertSame(1, $store->deleteAll());
+        self::assertSame(0, $store->deleteAll(), 'a second sweep finds nothing and does not fail');
+    }
 }

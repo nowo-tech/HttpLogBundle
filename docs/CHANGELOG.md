@@ -73,6 +73,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `HttpLogAdminController::downloadExport()` returns a `StreamedResponse` (it was a `BinaryFileResponse`) and reads through `ExportStoreInterface::openRead()`; the access check, channel visibility, `Cache-Control: private, no-store` and the attachment name are unchanged. The controller and the handler type the port instead of `ExportFileStore` (optional trailing constructor argument).
 - CSV formula neutralisation is unchanged (the export service still builds the bytes).
+- The download streams at most `ExportStoreInterface::size()` bytes, flushing after each chunk, and sends no `Content-Length` when the size is unknown (the stream's own metadata is not trusted). `NAME_PATTERN` ends with the `D` modifier (a trailing newline never matches).
+
+### Fixed
+
+- `ExportFileStore::deleteAll()` no longer relies on a bare `unlink()`: an export already gone (a concurrent purge or erasure) counts as success, and one that is still there after the attempt throws, so a GDPR erasure never commits with the copy left behind and never rolls back on a harmless race.
+- The GDPR erasure sweeps the exports a second time after its own commit (best effort), so an export job that opened its draft between the first sweep and the commit cannot keep the erased rows until `export.ttl_hours`. A host that wraps the erasure in its own transaction should call `ExportStoreInterface::deleteAll()` after its commit.
 
 ## [1.28.0] - 2026-12-15
 

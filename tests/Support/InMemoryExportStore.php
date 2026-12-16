@@ -32,10 +32,15 @@ use function usort;
  * Object-store stand-in: the bytes live in a map, as a host adapter would keep them in a bucket (upload on write,
  * a fresh stream on every read).
  */
-final class InMemoryExportStore implements ExportStoreInterface
+class InMemoryExportStore implements ExportStoreInterface
 {
     /** @var array<string, array{bytes: string, channels: list<string>|null, createdAt: int, done: bool}> */
     public array $objects = [];
+
+    /** Test hook: what size() answers (false = null, an int = that value); null = the real size. */
+    public int|false|null $sizeOverride = null;
+
+    public int $deleteAllCalls = 0;
 
     public function __construct(private readonly int $ttl = 86400, public int $now = 1_000_000)
     {
@@ -85,7 +90,15 @@ final class InMemoryExportStore implements ExportStoreInterface
 
     public function size(string $name, ?array $viewerChannels = null): ?int
     {
-        return $this->visible($name, $viewerChannels) ? strlen($this->objects[$name]['bytes']) : null;
+        if (!$this->visible($name, $viewerChannels)) {
+            return null;
+        }
+
+        return match ($this->sizeOverride) {
+            null    => strlen($this->objects[$name]['bytes']),
+            false   => null,
+            default => $this->sizeOverride,
+        };
     }
 
     public function ready(int $limit = 3, ?array $viewerChannels = null): array
@@ -111,6 +124,7 @@ final class InMemoryExportStore implements ExportStoreInterface
 
     public function deleteAll(): int
     {
+        ++$this->deleteAllCalls;
         $count         = count($this->objects);
         $this->objects = [];
 

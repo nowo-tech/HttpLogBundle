@@ -97,7 +97,7 @@ From **1.28.x**: nothing to do. Background exports keep using the private direct
 Two behaviours to know:
 
 - **Download response.** `HttpLogAdminController::downloadExport()` returns a `StreamedResponse` (it was a `BinaryFileResponse`). Only a host that decorates or calls the controller directly and relies on `getFile()` is affected.
-- **GDPR erasure also deletes the stored exports.** When `HttpLogPersonalDataErasure` erases at least one entry it calls `ExportStoreInterface::deleteAll()`: a background export is a copy of the log and may hold the erased rows. Exports are rebuilt on demand (24 hours by default), so nothing durable is lost. A store that cannot delete makes the erasure fail and roll back; it never leaves the copy behind silently.
+- **GDPR erasure also deletes the stored exports.** When `HttpLogPersonalDataErasure` erases at least one entry it calls `ExportStoreInterface::deleteAll()`: a background export is a copy of the log and may hold the erased rows. Exports are rebuilt on demand (24 hours by default), so nothing durable is lost. A store that cannot delete makes the erasure fail and roll back; it never leaves the copy behind silently. The sweep runs again after the erasure's own commit (best effort); if you wrap the erasure in your own transaction, call `ExportStoreInterface::deleteAll()` after your commit.
 
 To keep exports on a store shared by every pod and worker (an object store, a bucket), implement the port and select it:
 

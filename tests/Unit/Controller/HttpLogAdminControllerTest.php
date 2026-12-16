@@ -665,6 +665,46 @@ final class HttpLogAdminControllerTest extends TestCase
     }
 
     #[Test]
+    public function downloadExportSendsAtMostTheSizeTheStoreReports(): void
+    {
+        $store = new InMemoryExportStore();
+        $name  = $store->reserve(ExportFormat::Csv);
+        $store->write($name, static function ($handle): int {
+            fwrite($handle, '0123456789');
+
+            return 1;
+        });
+        $store->sizeOverride = 4;
+
+        $response = $this->createController(exportStore: $store)->downloadExport($name);
+
+        self::assertSame('4', $response->headers->get('Content-Length'));
+        ob_start();
+        $response->sendContent();
+        self::assertSame('0123', ob_get_clean());
+    }
+
+    #[Test]
+    public function downloadExportWithAnUnknownSizeSendsNoLengthAndAllTheStream(): void
+    {
+        $store = new InMemoryExportStore();
+        $name  = $store->reserve(ExportFormat::Csv);
+        $store->write($name, static function ($handle): int {
+            fwrite($handle, 'abcdef');
+
+            return 1;
+        });
+        $store->sizeOverride = false;
+
+        $response = $this->createController(exportStore: $store)->downloadExport($name);
+
+        self::assertFalse($response->headers->has('Content-Length'));
+        ob_start();
+        $response->sendContent();
+        self::assertSame('abcdef', ob_get_clean());
+    }
+
+    #[Test]
     public function downloadExportOmitsTheLengthOfAnEmptyObject(): void
     {
         $store = new InMemoryExportStore();

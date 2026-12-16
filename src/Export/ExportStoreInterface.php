@@ -24,12 +24,14 @@ use Nowo\HttpLogBundle\Service\ExportFileStore;
  *   export is visible only to a viewer allowed every channel it was built for (`$viewerChannels`, null = unrestricted;
  *   an export reserved without channels is unrestricted and so hidden from a restricted viewer, as in 1.14).
  * - An export is visible only once {@see self::write()} returned: a job that fails midway leaves nothing to download.
+ * - The controller sends at most {@see self::size()} bytes of the stream and no `Content-Length` when it is null: report the
+ *   real size, and keep `size()` and `openRead()` consistent (an adapter's stream metadata is not trusted).
  * - Streams are never read into memory as a whole, and no state is kept on the service between calls (worker mode).
  */
 interface ExportStoreInterface
 {
     /** Shape of an export name. */
-    public const NAME_PATTERN = '/^[a-f0-9]{32}\.(csv|json)$/';
+    public const NAME_PATTERN = '/^[a-f0-9]{32}\.(csv|json)$/D';
 
     /**
      * Reserves a new export name (`<32 hex>.<format>`) and records the channel set it is restricted to.
@@ -77,7 +79,8 @@ interface ExportStoreInterface
     /** Deletes one export (finished or not) and its metadata; true when something was deleted. */
     public function delete(string $name): bool;
 
-    /** Deletes every export, finished or not; returns the number of exports deleted. */
+    /** Deletes every export, finished or not; returns the number of exports deleted. An export already gone counts as
+     * deleted by someone else (no error); an export that cannot be deleted throws. */
     public function deleteAll(): int;
 
     /**

@@ -167,10 +167,37 @@ final class HttpLogPersonalDataPortsTest extends TestCase
         $erasure = new HttpLogPersonalDataErasure(new HttpLogPersonalDataEraser($db->repository(), ['purge_batch_size' => 2]), $db->repository(), null, $store);
 
         self::assertSame(0, $erasure->erase(HttpLogPersonalDataSubject::fromUserIdentifier('nobody'))->entries);
+        self::assertSame(0, $store->deleteAllCalls);
         self::assertNotNull($store->size($name), 'nothing erased: the exports stay');
 
         self::assertSame(3, $erasure->erase(HttpLogPersonalDataSubject::fromUserIdentifier('ana'))->entries);
         self::assertNull($store->size($name), 'the export may hold the erased rows');
+        self::assertSame(2, $store->deleteAllCalls, 'nothing erased: no sweep; erased: before the commit and after it');
+    }
+
+    #[Test]
+    #[DataProvider('platforms')]
+    public function aStoreThatFailsAfterTheCommitDoesNotUndoTheErasure(string $source): void
+    {
+        $db    = RollupTestPlatforms::open($source);
+        $store = new class extends InMemoryExportStore {
+            public int $calls = 0;
+
+            public function deleteAll(): int
+            {
+                if (++$this->calls === 2) {
+                    throw new RuntimeException('bucket down');
+                }
+
+                return 0;
+            }
+        };
+        $this->seed($db);
+        $erasure = new HttpLogPersonalDataErasure(new HttpLogPersonalDataEraser($db->repository(), ['purge_batch_size' => 2]), $db->repository(), null, $store);
+
+        self::assertSame(3, $erasure->erase(HttpLogPersonalDataSubject::fromUserIdentifier('ana'))->entries);
+        self::assertSame(2, $store->calls);
+        self::assertSame(0, (int) $db->connection()->fetchOne('SELECT COUNT(*) FROM ' . $db->table() . " WHERE user_identifier = 'ana'"));
     }
 
     #[Test]
@@ -297,6 +324,7 @@ final class HttpLogPersonalDataPortsTest extends TestCase
             self::assertSame(['/account/4'], array_column($b['entries'], 'path'));
             self::assertSame(['10.0.0.1'], array_column($exporter->clientIpWindows('luis'), 'ip'));
             self::assertSame(0, $erasure->erase(HttpLogPersonalDataSubject::fromUserIdentifier('nobody'))->entries);
+        self::assertSame(0, $store->deleteAllCalls);
             if ($i === 100) {
                 gc_collect_cycles();
                 $baseline = memory_get_usage();
