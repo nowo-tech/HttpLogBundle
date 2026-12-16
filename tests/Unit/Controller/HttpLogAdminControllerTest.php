@@ -9,6 +9,7 @@ use LogicException;
 use Nowo\HttpLogBundle\Controller\HttpLogAdminController;
 use Nowo\HttpLogBundle\Entity\HttpLogEntry;
 use Nowo\HttpLogBundle\Enum\ExportFormat;
+use Nowo\HttpLogBundle\Export\ExportStoreInterface;
 use Nowo\HttpLogBundle\Form\HttpLogFilterType;
 use Nowo\HttpLogBundle\Message\ExportHttpLogMessage;
 use Nowo\HttpLogBundle\Repository\HttpLogEntryRepository;
@@ -18,6 +19,7 @@ use Nowo\HttpLogBundle\Service\ExportHttpLogService;
 use Nowo\HttpLogBundle\Service\PurgeHttpLogService;
 use Nowo\HttpLogBundle\Settings\HttpLogConfig;
 use Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface;
+use Nowo\HttpLogBundle\Tests\Support\InMemoryExportStore;
 use Nowo\HttpLogBundle\Tests\Support\MutableHttpLogConfigProvider;
 use Nowo\UiKitBundle\View\Action;
 use Nowo\UiKitBundle\View\Confirm;
@@ -53,6 +55,7 @@ use Symfony\Contracts\Translation\TranslatorInterface;
 use Twig\Environment;
 
 use function count;
+use function strlen;
 
 final class HttpLogAdminControllerTest extends TestCase
 {
@@ -551,11 +554,11 @@ final class HttpLogAdminControllerTest extends TestCase
         $messageBus = $this->createMock(MessageBusInterface::class);
         $messageBus->expects(self::once())
             ->method('dispatch')
-            ->with(self::callback(fn (ExportHttpLogMessage $message): bool => $message->format === 'json'
+            ->with(self::callback(static fn (ExportHttpLogMessage $message): bool => $message->format === 'json'
                 && ($message->criteria['createdFrom'] ?? null) instanceof DateTimeImmutable
                 && ($message->criteria['createdTo'] ?? null) instanceof DateTimeImmutable
                 && preg_match('/^[a-f0-9]{32}\.json$/', (string) $message->exportName) === 1
-                && $message->outputPath === $this->exportDir . '/' . $message->exportName . '.part'))
+                && $message->outputPath === ''))
             ->willReturn(new Envelope(new stdClass()));
 
         $router = $this->createMock(RouterInterface::class);
@@ -616,12 +619,104 @@ final class HttpLogAdminControllerTest extends TestCase
         self::assertSame('text/csv', $response->headers->get('Content-Type'));
         self::assertStringContainsString('attachment; filename=http-log-export.csv', (string) $response->headers->get('Content-Disposition'));
         self::assertStringContainsString('no-store', (string) $response->headers->get('Cache-Control'));
-        self::assertSame($this->exportDir . '/' . $name, $response->getFile()->getPathname());
+        self::assertSame('5', $response->headers->get('Content-Length'));
+        ob_start();
+        $response->sendContent();
+        self::assertSame("id\n1\n", ob_get_clean());
 
         $json = $store->reserve(ExportFormat::Json);
         file_put_contents($store->partialPath($json), '[]');
         $store->complete($json);
         self::assertSame('application/json', $this->createController(exportStore: $store)->downloadExport($json)->headers->get('Content-Type'));
+    }
+
+    #[Test]
+    public function downloadExportStreamsFromAnotherStoreWithoutTheLocalFilesystem(): void
+    {
+        $store = new InMemoryExportStore();
+        $name  = $store->reserve(ExportFormat::Json);
+        $store->write($name, static function ($handle): int {
+            fwrite($handle, str_repeat('x', 200000));
+
+            return 1;
+        });
+
+        $response = $this->createController(exportStore: $store)->downloadExport($name);
+
+        self::assertSame('application/json', $response->headers->get('Content-Type'));
+        self::assertSame('200000', $response->headers->get('Content-Length'));
+        self::assertStringContainsString('attachment; filename=http-log-export.json', (string) $response->headers->get('Content-Disposition'));
+        ob_start();
+        $response->sendContent();
+        self::assertSame(200000, strlen((string) ob_get_clean()));
+        self::assertFileDoesNotExist($this->exportDir);
+    }
+
+    #[Test]
+    public function downloadExportAnswersNotFoundWhenTheObjectIsMissing(): void
+    {
+        $store = new InMemoryExportStore();
+        $name  = $store->reserve(ExportFormat::Csv);
+        $store->write($name, static fn (): int => 0);
+        $store->delete($name);
+
+        $this->expectException(NotFoundHttpException::class);
+        $this->createController(exportStore: $store)->downloadExport($name);
+    }
+
+    #[Test]
+    public function downloadExportSendsAtMostTheSizeTheStoreReports(): void
+    {
+        $store = new InMemoryExportStore();
+        $name  = $store->reserve(ExportFormat::Csv);
+        $store->write($name, static function ($handle): int {
+            fwrite($handle, '0123456789');
+
+            return 1;
+        });
+        $store->sizeOverride = 4;
+
+        $response = $this->createController(exportStore: $store)->downloadExport($name);
+
+        self::assertSame('4', $response->headers->get('Content-Length'));
+        ob_start();
+        $response->sendContent();
+        self::assertSame('0123', ob_get_clean());
+    }
+
+    #[Test]
+    public function downloadExportWithAnUnknownSizeSendsNoLengthAndAllTheStream(): void
+    {
+        $store = new InMemoryExportStore();
+        $name  = $store->reserve(ExportFormat::Csv);
+        $store->write($name, static function ($handle): int {
+            fwrite($handle, 'abcdef');
+
+            return 1;
+        });
+        $store->sizeOverride = false;
+
+        $response = $this->createController(exportStore: $store)->downloadExport($name);
+
+        self::assertFalse($response->headers->has('Content-Length'));
+        ob_start();
+        $response->sendContent();
+        self::assertSame('abcdef', ob_get_clean());
+    }
+
+    #[Test]
+    public function downloadExportOmitsTheLengthOfAnEmptyObject(): void
+    {
+        $store = new InMemoryExportStore();
+        $name  = $store->reserve(ExportFormat::Csv);
+        $store->write($name, static fn (): int => 0);
+
+        $response = $this->createController(exportStore: $store)->downloadExport($name);
+
+        self::assertFalse($response->headers->has('Content-Length'));
+        ob_start();
+        $response->sendContent();
+        self::assertSame('', ob_get_clean());
     }
 
     #[Test]
@@ -986,7 +1081,7 @@ final class HttpLogAdminControllerTest extends TestCase
         array $webUi = [],
         ?TranslatorInterface $translator = null,
         array $exportFormats = ['csv', 'json'],
-        ?ExportFileStore $exportStore = null,
+        ?ExportStoreInterface $exportStore = null,
         ?HttpLogConfigProviderInterface $settings = null,
     ): HttpLogAdminController {
         $request ??= Request::create('/admin/http-log', 'GET');

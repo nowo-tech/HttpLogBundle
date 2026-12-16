@@ -13,10 +13,14 @@ use RuntimeException;
 use function array_column;
 use function bin2hex;
 use function chmod;
+use function file_get_contents;
 use function file_put_contents;
 use function fileperms;
+use function fwrite;
 use function glob;
 use function is_dir;
+use function is_readable;
+use function mkdir;
 use function random_bytes;
 use function rmdir;
 use function sort;
@@ -205,5 +209,139 @@ final class ExportFileStoreTest extends TestCase
         } finally {
             unlink($this->dir);
         }
+    }
+
+    #[Test]
+    public function writeKeepsTheDirectoryLayoutAndOwnerOnlyMode(): void
+    {
+        $store = new ExportFileStore($this->dir);
+        $name  = $store->reserve(ExportFormat::Csv, ['web']);
+
+        $rows = $store->write($name, static function ($handle): int {
+            fwrite($handle, 'id');
+
+            return 3;
+        });
+
+        self::assertSame(3, $rows);
+        self::assertSame('id', file_get_contents($this->dir . '/' . $name));
+        self::assertSame(0o600, fileperms($this->dir . '/' . $name) & 0o777);
+        self::assertFileDoesNotExist($this->dir . '/' . $name . '.part');
+        self::assertFileExists($this->dir . '/' . $name . ExportFileStore::CHANNELS_SUFFIX);
+    }
+
+    #[Test]
+    public function aFailedWriteRemovesTheDraftFile(): void
+    {
+        $store = new ExportFileStore($this->dir);
+        $name  = $store->reserve(ExportFormat::Csv);
+
+        try {
+            $store->write($name, static function ($handle): int {
+                fwrite($handle, 'half');
+
+                throw new RuntimeException('boom');
+            });
+            self::fail('The failure must propagate.');
+        } catch (RuntimeException) {
+            self::assertFileDoesNotExist($this->dir . '/' . $name . '.part');
+            self::assertFileDoesNotExist($this->dir . '/' . $name);
+        }
+    }
+
+    #[Test]
+    public function writeFailsWhenTheDraftCannotBeOpened(): void
+    {
+        $store = new ExportFileStore($this->dir);
+        $name  = $store->reserve(ExportFormat::Csv);
+        mkdir($this->dir . '/' . $name . '.part');
+
+        try {
+            $this->expectException(RuntimeException::class);
+            $store->write($name, static fn (): int => 0);
+        } finally {
+            rmdir($this->dir . '/' . $name . '.part');
+        }
+    }
+
+    #[Test]
+    public function aFileThatCannotBeOpenedIsNotOfferedForDownload(): void
+    {
+        $store = new ExportFileStore($this->dir);
+        $name  = $store->reserve(ExportFormat::Csv);
+        file_put_contents($store->partialPath($name), 'x');
+        $store->complete($name);
+        chmod($this->dir . '/' . $name, 0o000);
+
+        try {
+            if (is_readable($this->dir . '/' . $name)) {
+                self::markTestSkipped('Running as a user that ignores file modes.');
+            }
+            self::assertNull($store->openRead($name));
+        } finally {
+            chmod($this->dir . '/' . $name, 0o600);
+        }
+    }
+
+    #[Test]
+    public function aFileThatVanishedHasNoSize(): void
+    {
+        $store = new ExportFileStore($this->dir);
+        $name  = $store->reserve(ExportFormat::Csv);
+        file_put_contents($store->partialPath($name), 'x');
+        $store->complete($name);
+        $store->delete($name);
+
+        self::assertNull($store->size($name));
+    }
+
+    #[Test]
+    public function deleteAlsoRemovesTheDraftAndTheChannelSidecar(): void
+    {
+        $store = new ExportFileStore($this->dir);
+        $name  = $store->reserve(ExportFormat::Csv, ['web']);
+        file_put_contents($store->partialPath($name), 'x');
+        $foreign = $this->dir . '/keep.txt';
+        file_put_contents($foreign, 'x');
+
+        self::assertTrue($store->delete($name));
+        self::assertSame([], glob($this->dir . '/' . $name . '*') ?: []);
+        self::assertSame(0, $store->deleteAll());
+        self::assertFileExists($foreign);
+        unlink($foreign);
+    }
+
+    #[Test]
+    public function deleteAllWithoutADirectoryDeletesNothing(): void
+    {
+        self::assertSame(0, (new ExportFileStore($this->dir))->deleteAll());
+    }
+
+    #[Test]
+    public function deleteAllFailsLoudlyWhenAnExportCannotBeDeleted(): void
+    {
+        $store = new ExportFileStore($this->dir);
+        $store->reserve(ExportFormat::Csv);
+        $stuck = $this->dir . '/' . str_repeat('e', 32) . '.csv';
+        mkdir($stuck); // a directory cannot be unlinked, whoever runs the test
+
+        try {
+            $this->expectException(RuntimeException::class);
+            $store->deleteAll();
+        } finally {
+            rmdir($stuck);
+        }
+    }
+
+    #[Test]
+    public function deleteAllSilentlyToleratesAnExportThatIsAlreadyGone(): void
+    {
+        $store = new ExportFileStore($this->dir);
+        $name  = $store->reserve(ExportFormat::Csv, ['web']);
+        file_put_contents($store->partialPath($name), 'x');
+        $store->complete($name);
+
+        self::assertSame(1, $store->deleteAll());
+        self::assertSame(0, $store->deleteAll(), 'a second sweep finds nothing and does not fail');
     }
 }

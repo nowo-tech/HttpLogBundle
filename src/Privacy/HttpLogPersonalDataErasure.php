@@ -4,12 +4,20 @@ declare(strict_types=1);
 
 namespace Nowo\HttpLogBundle\Privacy;
 
+use Nowo\HttpLogBundle\Export\ExportStoreInterface;
 use Nowo\HttpLogBundle\Repository\HttpLogEntryRepository;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use Throwable;
 
 /**
  * Default {@see HttpLogPersonalDataErasureInterface}: deletes through {@see HttpLogPersonalDataEraserInterface}, in the
  * caller's transaction or in its own, and dispatches the event after its own commit only.
+ *
+ * 1.29: when rows were erased, the background exports in the {@see ExportStoreInterface} are deleted too (they are
+ * copies of the log that may hold the erased subject's rows, and not tied to a subject). A store that cannot delete
+ * makes the erasure fail (and roll back), so the data is never left behind silently. Because an export job can open a
+ * draft between that sweep and the commit, a second best-effort sweep runs after the erasure's own commit. A host that
+ * wraps the erasure in its own transaction should call {@see ExportStoreInterface::deleteAll()} after its commit.
  */
 final readonly class HttpLogPersonalDataErasure implements HttpLogPersonalDataErasureInterface
 {
@@ -17,6 +25,7 @@ final readonly class HttpLogPersonalDataErasure implements HttpLogPersonalDataEr
         private HttpLogPersonalDataEraserInterface $eraser,
         private HttpLogEntryRepository $repository,
         private ?EventDispatcherInterface $events = null,
+        private ?ExportStoreInterface $exports = null,
     ) {
     }
 
@@ -28,6 +37,14 @@ final readonly class HttpLogPersonalDataErasure implements HttpLogPersonalDataEr
         }
 
         $result = new HttpLogErasureResult($connection->transactional(fn (): int => $this->delete($subject)));
+        if ($result->entries > 0) {
+            // an export job may have opened its draft between the first sweep and the commit: sweep again, best effort
+            try {
+                $this->exports?->deleteAll();
+            } catch (Throwable) {
+                // the erasure is committed; the first sweep succeeded, so only a racing draft can be left (until its TTL)
+            }
+        }
         $this->events?->dispatch(new HttpLogPersonalDataErasedEvent($subject->type, $subject->value, $result->toArray()));
 
         return $result;
@@ -35,8 +52,13 @@ final readonly class HttpLogPersonalDataErasure implements HttpLogPersonalDataEr
 
     private function delete(HttpLogPersonalDataSubject $subject): int
     {
-        return $subject->isClientIp()
+        $deleted = $subject->isClientIp()
             ? $this->eraser->deleteByClientIp($subject->value)
             : $this->eraser->deleteByUserIdentifier($subject->value);
+        if ($deleted > 0) {
+            $this->exports?->deleteAll();
+        }
+
+        return $deleted;
     }
 }

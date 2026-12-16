@@ -11,6 +11,7 @@ use LogicException;
 use Nowo\HttpLogBundle\DependencyInjection\Configuration;
 use Nowo\HttpLogBundle\Entity\HttpLogEntry;
 use Nowo\HttpLogBundle\Enum\ExportFormat;
+use Nowo\HttpLogBundle\Export\ExportStoreInterface;
 use Nowo\HttpLogBundle\Form\AbstractHttpLogActionType;
 use Nowo\HttpLogBundle\Form\HttpLogDeleteType;
 use Nowo\HttpLogBundle\Form\HttpLogExportType;
@@ -21,7 +22,6 @@ use Nowo\HttpLogBundle\Model\HttpLogListCursor;
 use Nowo\HttpLogBundle\Repository\HttpLogEntryRepository;
 use Nowo\HttpLogBundle\Security\HttpLogAccessCheckerInterface;
 use Nowo\HttpLogBundle\Security\HttpLogChannelAccessCheckerInterface;
-use Nowo\HttpLogBundle\Service\ExportFileStore;
 use Nowo\HttpLogBundle\Service\ExportHttpLogService;
 use Nowo\HttpLogBundle\Service\PurgeHttpLogService;
 use Nowo\HttpLogBundle\Settings\HttpLogConfigProviderInterface;
@@ -29,11 +29,11 @@ use Nowo\HttpLogBundle\Usage\HttpLogChannel;
 use Nowo\HttpLogBundle\View\AdminPages;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Form\FormView;
-use Symfony\Component\HttpFoundation\BinaryFileResponse;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\ResponseHeaderBag;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\Messenger\MessageBusInterface;
 use Symfony\Component\Routing\Attribute\Route;
@@ -45,15 +45,20 @@ use function array_intersect;
 use function array_map;
 use function array_sum;
 use function array_values;
+use function fclose;
 use function filter_var;
+use function flush;
+use function fread;
 use function in_array;
 use function is_array;
 use function is_int;
 use function is_scalar;
 use function is_string;
 use function max;
+use function min;
 use function sprintf;
 use function str_ends_with;
+use function strlen;
 use function strtr;
 use function strval;
 
@@ -103,7 +108,7 @@ final class HttpLogAdminController extends AbstractController
         // REQ-SF-003 / REQ-DI-001: injected (autowired router) instead of $this->container->get('router').
         private readonly ?UrlGeneratorInterface $urlGenerator = null,
         // Private storage of background exports (export.directory / export.ttl_hours).
-        private readonly ?ExportFileStore $exportStore = null,
+        private readonly ?ExportStoreInterface $exportStore = null,
         /** @var list<string> HL-1 usage channels enabled (outbound, mailer); empty = usage columns not mapped. */
         private readonly array $usageChannels = [],
         // 1.28 (REQ-RUNTIME-004): asked on every request for the page size; null = web_ui.page_size only.
@@ -241,7 +246,7 @@ final class HttpLogAdminController extends AbstractController
             $store = $this->exportStore();
             // the store is shared: the file remembers the channels it holds (IX-M1)
             $name = $store->reserve($format, $this->allowedChannels());
-            $this->messageBus->dispatch(new ExportHttpLogMessage($criteria, $format->value, $store->partialPath($name), $name));
+            $this->messageBus->dispatch(new ExportHttpLogMessage($criteria, $format->value, '', $name));
             $this->addFlash('success', $this->translate('flash.export_queued', 'Export queued for background processing. When it finishes, download it from the list header (kept for a limited time).'));
 
             return $this->redirectToRoute('nowo_http_log_admin_index', $this->queryParamsFromCriteria($criteria));
@@ -258,20 +263,41 @@ final class HttpLogAdminController extends AbstractController
     }
 
     #[Route('/export/{name}', name: 'nowo_http_log_admin_export_download', requirements: ['name' => '[a-f0-9]{32}\\.(csv|json)'], methods: ['GET'])]
-    public function downloadExport(string $name): BinaryFileResponse
+    public function downloadExport(string $name): StreamedResponse
     {
         $this->denyUnlessGrantedExport();
 
-        $path = $this->exportStore()->readyPath($name, $this->allowedChannels());
-        if ($path === null) {
+        // streamed from the store (a file, a bucket object): never read into memory as a whole
+        $store    = $this->exportStore();
+        $channels = $this->allowedChannels();
+        $stream   = $store->openRead($name, $channels);
+        if ($stream === null) {
             throw $this->createNotFoundException();
         }
-        $format   = str_ends_with($name, '.json') ? ExportFormat::Json : ExportFormat::Csv;
-        $response = new BinaryFileResponse($path, Response::HTTP_OK, [
+        $format = str_ends_with($name, '.json') ? ExportFormat::Json : ExportFormat::Csv;
+        // the store's own answer, not the stream's metadata (a custom stream may report anything): at most that many
+        // bytes are sent, and an unknown size sends no Content-Length
+        $size     = $store->size($name, $channels);
+        $response = new StreamedResponse(static function () use ($stream, $size): void {
+            $remaining = $size;
+
+            try {
+                while (($remaining === null || $remaining > 0) && ($chunk = fread($stream, $remaining === null ? 65536 : min(65536, $remaining))) !== false && $chunk !== '') {
+                    echo $chunk;
+                    flush();
+                    $remaining = $remaining === null ? null : $remaining - strlen($chunk);
+                }
+            } finally {
+                fclose($stream);
+            }
+        }, Response::HTTP_OK, [
             'Content-Type'  => $format === ExportFormat::Json ? 'application/json' : 'text/csv',
             'Cache-Control' => 'private, no-store',
         ]);
-        $response->setContentDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, sprintf('http-log-export.%s', $format->value));
+        if ($size !== null && $size > 0) {
+            $response->headers->set('Content-Length', (string) $size);
+        }
+        $response->headers->set('Content-Disposition', $response->headers->makeDisposition(ResponseHeaderBag::DISPOSITION_ATTACHMENT, sprintf('http-log-export.%s', $format->value)));
 
         return $response;
     }
@@ -284,7 +310,7 @@ final class HttpLogAdminController extends AbstractController
      */
     private function readyExports(): array
     {
-        if (!$this->exportStore instanceof ExportFileStore) {
+        if (!$this->exportStore instanceof ExportStoreInterface) {
             return [];
         }
         $this->exportStore->purgeExpired();
@@ -292,10 +318,10 @@ final class HttpLogAdminController extends AbstractController
         return $this->exportStore->ready(viewerChannels: $this->allowedChannels());
     }
 
-    private function exportStore(): ExportFileStore
+    private function exportStore(): ExportStoreInterface
     {
-        if (!$this->exportStore instanceof ExportFileStore) {
-            throw new LogicException('HttpLogAdminController needs an ExportFileStore (registered by the bundle) for background exports.');
+        if (!$this->exportStore instanceof ExportStoreInterface) {
+            throw new LogicException('HttpLogAdminController needs an ExportStoreInterface (registered by the bundle) for background exports.');
         }
 
         return $this->exportStore;

@@ -13,6 +13,7 @@ How to capture HTTP traffic, use the admin UI, export, purge, and exclude routes
   - [Example: Symfony Beacon](#example-symfony-beacon)
 - [Translation overrides](#translation-overrides)
 - [Export](#export)
+  - [Export storage](#export-storage)
 - [Purge and retention](#purge-and-retention)
 - [Personal-data erasure (GDPR)](#personal-data-erasure-gdpr)
   - [GDPR erasure and export](#gdpr-erasure-and-export)
@@ -265,6 +266,24 @@ php bin/console nowo:http-log:export --format=json
 ```
 
 Large exports can be dispatched asynchronously via `ExportHttpLogMessage` when Messenger is configured.
+
+### Export storage
+
+Background exports are written by a Messenger worker and downloaded from a web process. With one host and one disk the default store (`ExportFileStore`, a private directory) is enough. With several web pods, or a worker on another host or container without a shared volume, the download fails because the file is not there: give the bundle a store both sides reach.
+
+`Nowo\HttpLogBundle\Export\ExportStoreInterface` is the port (no framework types). Implement it on any object store (an S3-compatible bucket through your storage service, Flysystem, a database blob table) and select it with `export.store: <service id>` or by aliasing the interface in your own services. The bundle keeps no adapter for a particular storage product; your adapter is a thin class over your storage service.
+
+| Method | Contract |
+|---|---|
+| `reserve(ExportFormat, ?array $channels)` | A new name `<32 hex>.<csv\|json>` (`ExportStoreInterface::NAME_PATTERN`); records the channels the export is restricted to. |
+| `write(string $name, callable $writer)` | Gives the writer a writable stream and publishes what it wrote (for a bucket: write to a temporary stream, then upload from it). Returns the writer's row count. When the writer throws, publish nothing and rethrow. |
+| `openRead(string $name, ?array $viewerChannels)` | A readable stream, or `null` when the name is invalid, not finished, expired, deleted, restricted to channels the viewer lacks, or the object is missing. The controller streams it; never load it whole. |
+| `size()` | The size in bytes, or `null` in the same cases (so it also answers "does it exist"). |
+| `ready(int $limit, ?array $viewerChannels)` | Finished, not expired exports the viewer may see, newest first (`name`, `format`, `size`, `createdAt`). |
+| `delete(string $name)` / `deleteAll()` | Remove one export / every export, with their metadata. `deleteAll()` runs after a GDPR erasure of entries. |
+| `purgeExpired()` | Remove exports older than `export.ttl_hours`; a store whose backend expires objects itself (a lifecycle rule) may return `0`. It runs after every export job and when the admin list opens, so keep it cheap or let the backend do it. |
+
+Rules every implementation keeps: exports hold request logs, so the object must be private (no public URL, server-side encryption where your storage offers it) and reachable only through the controller; reject any name that does not match the pattern (never build a key from other input); an export without channels is unrestricted and hidden from a viewer limited to some channels; keep no state on the service between calls (FrankenPHP worker mode). The download sends at most `size()` bytes of the stream you return and flushes after each chunk; with `size()` null it sends no `Content-Length` and reads to the end, so report the real size and keep `size()` and `openRead()` consistent. `deleteAll()` treats an already-missing object as deleted and throws when an object is still there after the attempt. Names are matched with an end-anchored pattern (`NAME_PATTERN`, `D` modifier); use it as is. Downloads still go through the admin access check (`canExport`) and the channel check; the response is streamed with `Cache-Control: private, no-store`. CSV formula neutralisation happens when the rows are written, before the store sees the bytes, so it applies to every store. The tenant, if your storage is segregated by tenant, is the store's own concern: resolve it in the adapter from your request or Messenger context (see `messenger.propagate_tenant`).
 
 ## Purge and retention
 

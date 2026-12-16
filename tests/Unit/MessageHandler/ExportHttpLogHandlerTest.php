@@ -9,9 +9,11 @@ use Nowo\HttpLogBundle\Message\ExportHttpLogMessage;
 use Nowo\HttpLogBundle\MessageHandler\ExportHttpLogHandler;
 use Nowo\HttpLogBundle\Service\ExportFileStore;
 use Nowo\HttpLogBundle\Service\ExportHttpLogService;
+use Nowo\HttpLogBundle\Tests\Support\InMemoryExportStore;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
+use RuntimeException;
 
 final class ExportHttpLogHandlerTest extends TestCase
 {
@@ -51,10 +53,10 @@ final class ExportHttpLogHandlerTest extends TestCase
 
         $exportService = $this->createMock(ExportHttpLogService::class);
         $exportService->expects(self::once())
-            ->method('exportToFile')
-            ->with([], ExportFormat::Json, $dir . '/' . $name . '.part')
-            ->willReturnCallback(static function (array $criteria, ExportFormat $format, string $path): int {
-                file_put_contents($path, '[]');
+            ->method('exportToResource')
+            ->with([], ExportFormat::Json, self::isType('resource'))
+            ->willReturnCallback(static function (array $criteria, ExportFormat $format, mixed $handle): int {
+                fwrite($handle, '[]');
 
                 return 0;
             });
@@ -69,5 +71,49 @@ final class ExportHttpLogHandlerTest extends TestCase
 
         unlink($dir . '/' . $name);
         rmdir($dir);
+    }
+
+    #[Test]
+    public function namedExportsGoThroughAnyStorePort(): void
+    {
+        $store = new InMemoryExportStore(3600, 100000);
+        $name  = $store->reserve(ExportFormat::Csv);
+        $old   = $store->reserve(ExportFormat::Csv);
+        $store->write($old, static fn (): int => 0);
+        $store->now += 7200;
+
+        $exportService = $this->createMock(ExportHttpLogService::class);
+        $exportService->expects(self::never())->method('exportToFile');
+        $exportService->expects(self::once())
+            ->method('exportToResource')
+            ->willReturnCallback(static function (array $criteria, ExportFormat $format, mixed $handle): int {
+                fwrite($handle, "id\n");
+
+                return 4;
+            });
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('info')->with('HTTP log export completed.', ['rows' => 4, 'format' => 'csv', 'export' => $name]);
+
+        (new ExportHttpLogHandler($exportService, $logger, $store))(new ExportHttpLogMessage([], 'csv', '', $name));
+
+        self::assertSame(3, $store->size($name));
+        self::assertArrayNotHasKey($old, $store->objects, 'expired exports are purged through the port');
+    }
+
+    #[Test]
+    public function aFailingStoreLeavesNothingToDownload(): void
+    {
+        $store = new InMemoryExportStore();
+        $name  = $store->reserve(ExportFormat::Csv);
+
+        $exportService = $this->createMock(ExportHttpLogService::class);
+        $exportService->method('exportToResource')->willThrowException(new RuntimeException('database gone'));
+
+        try {
+            (new ExportHttpLogHandler($exportService, $this->createMock(LoggerInterface::class), $store))(new ExportHttpLogMessage([], 'csv', '', $name));
+            self::fail('The failure must propagate.');
+        } catch (RuntimeException) {
+            self::assertNull($store->size($name));
+        }
     }
 }

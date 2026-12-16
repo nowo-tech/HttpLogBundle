@@ -9,12 +9,14 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Platforms\AbstractMySQLPlatform;
 use InvalidArgumentException;
 use Nowo\HttpLogBundle\Entity\HttpLogEntry;
+use Nowo\HttpLogBundle\Enum\ExportFormat;
 use Nowo\HttpLogBundle\Privacy\HttpLogClientIpWindow;
 use Nowo\HttpLogBundle\Privacy\HttpLogPersonalDataEraser;
 use Nowo\HttpLogBundle\Privacy\HttpLogPersonalDataEraserInterface;
 use Nowo\HttpLogBundle\Privacy\HttpLogPersonalDataErasure;
 use Nowo\HttpLogBundle\Privacy\HttpLogPersonalDataExporter;
 use Nowo\HttpLogBundle\Privacy\HttpLogPersonalDataSubject;
+use Nowo\HttpLogBundle\Tests\Support\InMemoryExportStore;
 use Nowo\HttpLogBundle\Tests\Support\RollupTestPlatforms;
 use Nowo\HttpLogBundle\Tests\Support\SpyEventDispatcher;
 use Nowo\HttpLogBundle\Tests\Support\UsageTestDatabase;
@@ -151,6 +153,51 @@ final class HttpLogPersonalDataPortsTest extends TestCase
         self::assertSame(1, (int) $db->connection()->fetchOne('SELECT COUNT(*) FROM ' . $db->table() . " WHERE user_identifier = 'luis'"));
 
         self::assertSame(1, $this->erasure($db)->erase(HttpLogPersonalDataSubject::fromClientIp('10.0.0.3'))->entries, 'by client IP');
+    }
+
+    #[Test]
+    #[DataProvider('platforms')]
+    public function erasingEntriesAlsoDeletesTheStoredExports(string $source): void
+    {
+        $db    = RollupTestPlatforms::open($source);
+        $store = new InMemoryExportStore();
+        $name  = $store->reserve(ExportFormat::Csv);
+        $store->write($name, static fn (): int => 0);
+        $this->seed($db);
+        $erasure = new HttpLogPersonalDataErasure(new HttpLogPersonalDataEraser($db->repository(), ['purge_batch_size' => 2]), $db->repository(), null, $store);
+
+        self::assertSame(0, $erasure->erase(HttpLogPersonalDataSubject::fromUserIdentifier('nobody'))->entries);
+        self::assertSame(0, $store->deleteAllCalls);
+        self::assertNotNull($store->size($name), 'nothing erased: the exports stay');
+
+        self::assertSame(3, $erasure->erase(HttpLogPersonalDataSubject::fromUserIdentifier('ana'))->entries);
+        self::assertNull($store->size($name), 'the export may hold the erased rows');
+        self::assertSame(2, $store->deleteAllCalls, 'nothing erased: no sweep; erased: before the commit and after it');
+    }
+
+    #[Test]
+    #[DataProvider('platforms')]
+    public function aStoreThatFailsAfterTheCommitDoesNotUndoTheErasure(string $source): void
+    {
+        $db    = RollupTestPlatforms::open($source);
+        $store = new class extends InMemoryExportStore {
+            public int $calls = 0;
+
+            public function deleteAll(): int
+            {
+                if (++$this->calls === 2) {
+                    throw new RuntimeException('bucket down');
+                }
+
+                return 0;
+            }
+        };
+        $this->seed($db);
+        $erasure = new HttpLogPersonalDataErasure(new HttpLogPersonalDataEraser($db->repository(), ['purge_batch_size' => 2]), $db->repository(), null, $store);
+
+        self::assertSame(3, $erasure->erase(HttpLogPersonalDataSubject::fromUserIdentifier('ana'))->entries);
+        self::assertSame(2, $store->calls);
+        self::assertSame(0, (int) $db->connection()->fetchOne('SELECT COUNT(*) FROM ' . $db->table() . " WHERE user_identifier = 'ana'"));
     }
 
     #[Test]
