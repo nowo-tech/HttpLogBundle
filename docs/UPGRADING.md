@@ -92,6 +92,12 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
 
 ## To 1.29.0
 
+From **1.28.0**:
+
+```bash
+composer update nowo-tech/http-log-bundle
+```
+
 From **1.28.x**: nothing to do. Background exports keep using the private directory (`export.directory`, modes `0700` / `0600`) through the new `ExportStoreInterface`; the file layout, names and `export.ttl_hours` are unchanged, and exports queued by 1.28 finish normally.
 
 Two behaviours to know:

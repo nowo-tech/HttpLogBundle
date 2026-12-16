@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[1.29.0] - 2026-12-16](#1290---2026-12-16)
 - [[1.28.0] - 2026-12-15](#1280---2026-12-15)
 - [[1.27.0] - 2026-11-28](#1270---2026-11-28)
 - [[1.26.0] - 2026-11-28](#1260---2026-11-28)
@@ -62,6 +63,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.29.0] - 2026-12-16
+
 ### Added
 
 - **Export storage port (multi-pod readiness).** `Nowo\HttpLogBundle\Export\ExportStoreInterface` is the storage of background (Messenger) exports: `reserve()`, `write()` (the store hands the writer a stream and publishes it), `openRead()` (a stream, never the whole file in memory), `size()`, `ready()`, `delete()`, `deleteAll()` and `purgeExpired()`. No framework types. The existing `ExportFileStore` implements it and stays the default (same directory, same `0700` / `0600` modes, same names and `export.ttl_hours`), so nothing changes for a host that does nothing. A host that runs several web pods, or a worker on another host, aliases its own store (an object store, a bucket, a database blob store) with `export.store: <service id>` or by aliasing the interface. Documented in docs/USAGE.md#export-storage.
@@ -79,6 +82,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `ExportFileStore::deleteAll()` no longer relies on a bare `unlink()`: an export already gone (a concurrent purge or erasure) counts as success, and one that is still there after the attempt throws, so a GDPR erasure never commits with the copy left behind and never rolls back on a harmless race.
 - The GDPR erasure sweeps the exports a second time after its own commit (best effort), so an export job that opened its draft between the first sweep and the commit cannot keep the erased rows until `export.ttl_hours`. A host that wraps the erasure in its own transaction should call `ExportStoreInterface::deleteAll()` after its commit.
+
+[1.29.0]: https://github.com/nowo-tech/HttpLogBundle/releases/tag/v1.29.0
 
 ## [1.28.0] - 2026-12-15
 
