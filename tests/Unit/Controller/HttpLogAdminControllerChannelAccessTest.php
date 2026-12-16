@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Nowo\HttpLogBundle\Controller\HttpLogAdminController;
 use Nowo\HttpLogBundle\Entity\HttpLogEntry;
 use Nowo\HttpLogBundle\Enum\ExportFormat;
+use Nowo\HttpLogBundle\Export\ExportStoreInterface;
 use Nowo\HttpLogBundle\Form\HttpLogFilterType;
 use Nowo\HttpLogBundle\Message\ExportHttpLogMessage;
 use Nowo\HttpLogBundle\Model\HttpLogListRow;
@@ -322,7 +323,7 @@ final class HttpLogAdminControllerChannelAccessTest extends TestCase
     /**
      * @param list<string>|null $allowed channels the checker allows; null = a checker without the channel interface
      */
-    private function controller(?array $allowed, ?Request $request = null, bool $allowUnauthenticated = false, ?ExportFileStore $store = null, int $maxSyncExportRows = 100): HttpLogAdminController
+    private function controller(?array $allowed, ?Request $request = null, bool $allowUnauthenticated = false, ?ExportStoreInterface $store = null, int $maxSyncExportRows = 100): HttpLogAdminController
     {
         $request ??= Request::create('/admin/http-log');
         $request->setSession(new Session(new MockArraySessionStorage()));

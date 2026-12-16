@@ -105,6 +105,9 @@ services:
             $directory: '%nowo_http_log.export.directory%'
             $ttlSeconds: '%nowo_http_log.export.ttl_seconds%'
 
+    # 1.29: the export storage port; the default is the private directory. A host aliases its own (export.store).
+    Nowo\HttpLogBundle\Export\ExportStoreInterface: '@Nowo\HttpLogBundle\Service\ExportFileStore'
+
     Nowo\HttpLogBundle\Service\PurgeHttpLogService:
         arguments:
             $retentionConfig: '%nowo_http_log.retention%'

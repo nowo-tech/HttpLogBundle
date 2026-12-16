@@ -6,8 +6,10 @@ namespace Nowo\HttpLogBundle\Service;
 
 use DateTimeImmutable;
 use Nowo\HttpLogBundle\Enum\ExportFormat;
+use Nowo\HttpLogBundle\Export\ExportStoreInterface;
 use Nowo\HttpLogBundle\Security\HttpLogChannelAccessCheckerInterface;
 use RuntimeException;
+use Throwable;
 
 use function array_diff;
 use function array_filter;
@@ -16,13 +18,16 @@ use function array_unique;
 use function array_values;
 use function bin2hex;
 use function chmod;
+use function fclose;
 use function file_get_contents;
 use function file_put_contents;
 use function filemtime;
 use function filesize;
+use function fopen;
 use function is_array;
 use function is_dir;
 use function is_file;
+use function is_resource;
 use function is_string;
 use function json_decode;
 use function json_encode;
@@ -54,10 +59,8 @@ use const JSON_THROW_ON_ERROR;
  * for is kept beside it (`<name>.channels`) and the export is listed / served only to viewers allowed every one of
  * those channels; an export without that file was built unrestricted and is hidden from restricted viewers.
  */
-final readonly class ExportFileStore
+final readonly class ExportFileStore implements ExportStoreInterface
 {
-    private const NAME_PATTERN = '/^[a-f0-9]{32}\.(csv|json)$/';
-
     /** Sidecar holding the channel set of a restricted export. */
     public const CHANNELS_SUFFIX = '.channels';
 
@@ -119,6 +122,77 @@ final readonly class ExportFileStore
         $channels = $this->channels($name);
 
         return $channels !== null && array_diff($channels, $viewerChannels) === [];
+    }
+
+    public function write(string $name, callable $writer): int
+    {
+        $part   = $this->partialPath($name);
+        $handle = @fopen($part, 'w');
+        if ($handle === false) {
+            throw new RuntimeException(sprintf('Unable to open HTTP log export "%s" for writing.', $name));
+        }
+        // Request logs (headers, bodies, user identifiers): owner-only, whatever the process umask.
+        chmod($part, 0o600);
+
+        try {
+            $rows = $writer($handle);
+        } catch (Throwable $e) {
+            fclose($handle);
+            @unlink($part);
+
+            throw $e;
+        }
+        fclose($handle);
+        $this->complete($name);
+
+        return $rows;
+    }
+
+    public function openRead(string $name, ?array $viewerChannels = null)
+    {
+        $path = $this->readyPath($name, $viewerChannels);
+        if ($path === null) {
+            return null;
+        }
+        $handle = @fopen($path, 'r');
+
+        return is_resource($handle) ? $handle : null;
+    }
+
+    public function size(string $name, ?array $viewerChannels = null): ?int
+    {
+        $path = $this->readyPath($name, $viewerChannels);
+        if ($path === null) {
+            return null;
+        }
+        $size = @filesize($path);
+
+        return $size === false ? null : $size;
+    }
+
+    public function delete(string $name): bool
+    {
+        if (preg_match(self::NAME_PATTERN, $name) !== 1) {
+            return false;
+        }
+        $deleted = false;
+        foreach ([$name, $name . '.part', $name . self::CHANNELS_SUFFIX] as $entry) {
+            $deleted = (is_file($this->path($entry)) && unlink($this->path($entry))) || $deleted;
+        }
+
+        return $deleted;
+    }
+
+    public function deleteAll(): int
+    {
+        $deleted = 0;
+        foreach ($this->entries() as $entry) {
+            if (preg_match(self::NAME_PATTERN, $this->baseName($entry)) === 1 && unlink($this->path($entry)) && !str_ends_with($entry, self::CHANNELS_SUFFIX)) {
+                ++$deleted;
+            }
+        }
+
+        return $deleted;
     }
 
     /** Path the export job writes to until it is complete. */
@@ -192,12 +266,7 @@ final readonly class ExportFileStore
     {
         $deleted = 0;
         foreach ($this->entries() as $entry) {
-            $name = match (true) {
-                str_ends_with($entry, '.part')               => substr($entry, 0, -5),
-                str_ends_with($entry, self::CHANNELS_SUFFIX) => substr($entry, 0, -strlen(self::CHANNELS_SUFFIX)),
-                default                                      => $entry,
-            };
-            if (preg_match(self::NAME_PATTERN, $name) !== 1) {
+            if (preg_match(self::NAME_PATTERN, $this->baseName($entry)) !== 1) {
                 continue;
             }
             $path = $this->path($entry);
@@ -207,6 +276,16 @@ final readonly class ExportFileStore
         }
 
         return $deleted;
+    }
+
+    /** Export name an entry belongs to (`<name>`, `<name>.part` or `<name>.channels`). */
+    private function baseName(string $entry): string
+    {
+        return match (true) {
+            str_ends_with($entry, '.part')               => substr($entry, 0, -5),
+            str_ends_with($entry, self::CHANNELS_SUFFIX) => substr($entry, 0, -strlen(self::CHANNELS_SUFFIX)),
+            default                                      => $entry,
+        };
     }
 
     /** @return list<string> */

@@ -20,6 +20,7 @@ use Nowo\HttpLogBundle\Doctrine\TablePrefixListener;
 use Nowo\HttpLogBundle\Doctrine\UsageColumnsListener;
 use Nowo\HttpLogBundle\EventSubscriber\HttpLogConflictListener;
 use Nowo\HttpLogBundle\EventSubscriber\HttpLogSubscriber;
+use Nowo\HttpLogBundle\Export\ExportStoreInterface;
 use Nowo\HttpLogBundle\HttpClient\HttpLogHttpClientWrapper;
 use Nowo\HttpLogBundle\HttpClient\OutboundCapturePolicy;
 use Nowo\HttpLogBundle\HttpClient\OutboundClientFactory;
@@ -487,6 +488,10 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
         $container->setParameter($alias . '.export.formats', array_values(array_unique($config['export']['formats'])));
         $container->setParameter($alias . '.export.directory', $config['export']['directory']);
         $container->setParameter($alias . '.export.ttl_seconds', $config['export']['ttl_hours'] * 3600);
+        if ($config['export']['store'] !== null) {
+            // 1.29: the host's export store replaces the private directory (the alias of the loaded services.yaml).
+            $container->setAlias(ExportStoreInterface::class, $config['export']['store']);
+        }
         $container->setParameter($alias . '.redaction.headers', $config['redaction']['headers']);
         $container->setParameter($alias . '.redaction.query_params', $config['redaction']['query_params']);
         $container->setParameter($alias . '.redaction.json_paths', $config['redaction']['json_paths']);

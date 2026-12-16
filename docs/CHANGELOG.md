@@ -62,6 +62,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Export storage port (multi-pod readiness).** `Nowo\HttpLogBundle\Export\ExportStoreInterface` is the storage of background (Messenger) exports: `reserve()`, `write()` (the store hands the writer a stream and publishes it), `openRead()` (a stream, never the whole file in memory), `size()`, `ready()`, `delete()`, `deleteAll()` and `purgeExpired()`. No framework types. The existing `ExportFileStore` implements it and stays the default (same directory, same `0700` / `0600` modes, same names and `export.ttl_hours`), so nothing changes for a host that does nothing. A host that runs several web pods, or a worker on another host, aliases its own store (an object store, a bucket, a database blob store) with `export.store: <service id>` or by aliasing the interface. Documented in docs/USAGE.md#export-storage.
+- `export.store` (service id, default `null` = the private directory).
+- `ExportHttpLogHandler` writes named exports through the port (`ExportHttpLogMessage::$outputPath` is empty for them and ignored). Messages queued by 1.28 still work.
+- The GDPR erasure (`HttpLogPersonalDataErasure`) deletes the stored exports through the port when it erased entries: an export is a copy of the log that may hold the erased subject's rows.
+
+### Changed
+
+- `HttpLogAdminController::downloadExport()` returns a `StreamedResponse` (it was a `BinaryFileResponse`) and reads through `ExportStoreInterface::openRead()`; the access check, channel visibility, `Cache-Control: private, no-store` and the attachment name are unchanged. The controller and the handler type the port instead of `ExportFileStore` (optional trailing constructor argument).
+- CSV formula neutralisation is unchanged (the export service still builds the bytes).
+
 ## [1.28.0] - 2026-12-15
 
 ### Added

@@ -5,6 +5,7 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 1.29.0](#to-1290)
 - [To 1.28.0](#to-1280)
 - [To 1.27.0](#to-1270)
   - [Correlation ids (nowo-tech/correlation-contract)](#correlation-ids-nowo-techcorrelation-contract)
@@ -88,6 +89,34 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
   - [From this version onward](#from-this-version-onward)
 
 ## Unreleased
+
+## To 1.29.0
+
+From **1.28.x**: nothing to do. Background exports keep using the private directory (`export.directory`, modes `0700` / `0600`) through the new `ExportStoreInterface`; the file layout, names and `export.ttl_hours` are unchanged, and exports queued by 1.28 finish normally.
+
+Two behaviours to know:
+
+- **Download response.** `HttpLogAdminController::downloadExport()` returns a `StreamedResponse` (it was a `BinaryFileResponse`). Only a host that decorates or calls the controller directly and relies on `getFile()` is affected.
+- **GDPR erasure also deletes the stored exports.** When `HttpLogPersonalDataErasure` erases at least one entry it calls `ExportStoreInterface::deleteAll()`: a background export is a copy of the log and may hold the erased rows. Exports are rebuilt on demand (24 hours by default), so nothing durable is lost. A store that cannot delete makes the erasure fail and roll back; it never leaves the copy behind silently.
+
+To keep exports on a store shared by every pod and worker (an object store, a bucket), implement the port and select it:
+
+```php
+// src/Export/BucketExportStore.php
+final class BucketExportStore implements \Nowo\HttpLogBundle\Export\ExportStoreInterface
+{
+    // reserve(), write(), openRead(), size(), ready(), delete(), deleteAll(), purgeExpired()
+}
+```
+
+```yaml
+# config/packages/nowo_http_log.yaml
+nowo_http_log:
+    export:
+        store: App\Export\BucketExportStore   # export.directory is then unused
+```
+
+Or alias the interface yourself: `Nowo\HttpLogBundle\Export\ExportStoreInterface: '@App\Export\BucketExportStore'`. The contract (names, private storage, channel visibility, nothing published when the writer fails, streams) is in [USAGE](USAGE.md#export-storage).
 
 ## To 1.28.0
 
