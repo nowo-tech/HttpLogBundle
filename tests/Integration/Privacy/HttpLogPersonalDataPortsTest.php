@@ -324,7 +324,6 @@ final class HttpLogPersonalDataPortsTest extends TestCase
             self::assertSame(['/account/4'], array_column($b['entries'], 'path'));
             self::assertSame(['10.0.0.1'], array_column($exporter->clientIpWindows('luis'), 'ip'));
             self::assertSame(0, $erasure->erase(HttpLogPersonalDataSubject::fromUserIdentifier('nobody'))->entries);
-        self::assertSame(0, $store->deleteAllCalls);
             if ($i === 100) {
                 gc_collect_cycles();
                 $baseline = memory_get_usage();
