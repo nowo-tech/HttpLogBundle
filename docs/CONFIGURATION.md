@@ -756,6 +756,7 @@ secret and makes no outbound request.
 | `export.formats` | map | `["csv", "json"]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `export.max_sync_rows` | int | `1000` | no | yes | resource limit / timeout / throttle |
 | `export.directory` | string | `%kernel.project_dir%/var/http-log/exports` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `export.store` | string | - | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `export.ttl_hours` | int | `24` | no | yes | resource limit / timeout / throttle |
 | `web_ui.enabled` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `web_ui.path_prefix` | string | `/admin/http-log` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |

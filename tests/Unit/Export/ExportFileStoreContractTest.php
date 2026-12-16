@@ -9,6 +9,7 @@ use Nowo\HttpLogBundle\Service\ExportFileStore;
 
 use function bin2hex;
 use function chmod;
+use function clearstatcache;
 use function glob;
 use function is_dir;
 use function is_file;
@@ -48,5 +49,6 @@ final class ExportFileStoreContractTest extends ExportStoreContractTestCase
                 touch($this->dir . '/' . $file, time() - 7200);
             }
         }
+        clearstatcache(true);
     }
 }
