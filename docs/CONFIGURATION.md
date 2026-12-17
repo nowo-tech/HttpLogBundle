@@ -26,6 +26,8 @@ All options live under the root key `nowo_http_log` (alias `nowo_http_log`).
 - [conflict_response](#conflict_response)
 - [Messenger retry and failure transport](#messenger-retry-and-failure-transport)
 - [Runtime settings (REQ-RUNTIME-004)](#runtime-settings-req-runtime-004)
+  - [Served by the port (may come from the database)](#served-by-the-port-may-come-from-the-database)
+  - [Every setting](#every-setting)
 - [Environment-specific examples](#environment-specific-examples)
 
 ## Full YAML tree

@@ -2,9 +2,9 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/http-log-bundle`  
-**Last audited**: 2026-11-28 (re-verified file by file against `git ls-files src`: 145/145; 1.26 units: outbound `error_code` (listener, extractor, spec); 1.27 units: correlation ids ([spec 005](../005-correlation-ids/spec.md)))
+**Last audited**: 2026-12-17 (re-verified against `git ls-files src`: 152/152; 1.28 runtime settings and the 1.29 export store port mapped); 2026-11-28 (re-verified file by file against `git ls-files src`: 145/145; 1.26 units: outbound `error_code` (listener, extractor, spec); 1.27 units: correlation ids ([spec 005](../005-correlation-ids/spec.md)))
 
-Maps **100%** of production files under `src/` (145 units; audit: `git ls-files src | wc -l` → 145). Test and demo trees are out of Packagist scope unless promoted in the spec.
+Maps **100%** of production files under `src/` (152 units; audit: `git ls-files src | wc -l` → 152). Test and demo trees are out of Packagist scope unless promoted in the spec.
 
 ## Bundle entry
 
@@ -262,6 +262,7 @@ Maps **100%** of production files under `src/` (145 units; audit: `git ls-files 
 | --- | --- | --- |
 | `Model/HttpLogListRow.php` | Scalar projection of one admin list row | FR-ADM-002 |
 | `Model/HttpLogListCursor.php` | Keyset position of a list page carried as `?cursor=` | FR-ADM-002 |
+| `Export/ExportStoreInterface.php` | 1.29: port of the background export storage (the job and the admin download run in different processes; a host with several pods supplies its own store) | FR-EXP-002 |
 | `Service/ExportFileStore.php` | Private (0700 / 0600) storage of background exports, visible per channel, deleted after `export.ttl_hours` | FR-EXP-002 |
 | `Security/HttpLogChannelAccessCheckerInterface.php` | Optional capability: channels a user may see in list, entry, export and purge | FR-UI-004 |
 | `DependencyInjection/Compiler/CsrfProtectionPass.php` | Fails the container build when the admin UI is on without form CSRF protection | FR-SEC-001 |
@@ -274,6 +275,17 @@ Maps **100%** of production files under `src/` (145 units; audit: `git ls-files 
 | `EventSubscriber/HttpLogConflictListener.php` | 409 / 503 + `CONFLICT_001` / `CONFLICT_002` for lock conflicts on the admin routes | FR-CONC-002 |
 | `DependencyInjection/Compiler/HttpLogCommitTrackingPass.php` | Scopes the commit-tracking middleware to the bundle's connection, or reuses transaction-doctrine's ledger | FR-CONC-003 |
 | `Doctrine/PurgeConflict.php` | 1.23: a purge that met a lock conflict after deleting rows is rethrown as `ConcurrencyConflict` with `committed: true` (CONFLICT_002), no middleware needed | FR-CONC-004 |
+
+## Runtime settings (1.28)
+
+| Source file | Purpose | Requirement IDs |
+| --- | --- | --- |
+| `Settings/HttpLogConfigProviderInterface.php` | Source of the runtime settings (port) | FR-RT-001 |
+| `Settings/HttpLogConfig.php` | Effective runtime settings, validated and immutable | FR-RT-001 |
+| `Settings/HttpLogSettings.php` | Declared settings, the same list as the table in `docs/CONFIGURATION.md` | FR-RT-001 |
+| `Settings/ConfiguredHttpLogConfigProvider.php` | Default provider: bundle configuration and `%env()%` values | FR-RT-002 |
+| `Settings/InstanceSettingsHttpLogConfigProvider.php` | Provider over the `http_log` Instance Settings section | FR-RT-002 |
+| `Settings/HttpLogRuntimeSettingsSection.php` | The `http_log` Instance Settings section (only with `runtime_settings.source: instance_settings`) | FR-RT-002 |
 
 ## Coverage summary
 
@@ -302,6 +314,7 @@ Maps **100%** of production files under `src/` (145 units; audit: `git ls-files 
 | Daily rollup | 6 |
 | Privacy (GDPR) | 15 |
 | Database exactness & optional mappings | 9 |
-| Admin list, export storage & access | 5 |
+| Admin list, export storage & access | 6 |
 | Concurrency | 4 |
-| **Total** | **145** |
+| Runtime settings (1.28) | 6 |
+| **Total** | **152** |
