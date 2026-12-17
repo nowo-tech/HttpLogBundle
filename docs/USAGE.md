@@ -8,6 +8,7 @@ How to capture HTTP traffic, use the admin UI, export, purge, and exclude routes
 - [Body storage policy](#body-storage-policy)
 - [Redaction](#redaction)
 - [Admin UI](#admin-ui)
+  - [Header actions and filter actions (1.25, opt-in)](#header-actions-and-filter-actions-125-opt-in)
 - [Twig template overrides](#twig-template-overrides)
 - [Customising the admin pages](#customising-the-admin-pages)
   - [Example: Symfony Beacon](#example-symfony-beacon)

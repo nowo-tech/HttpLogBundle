@@ -28,6 +28,7 @@
 - [HL-1 named channels and rollup (Unreleased)](#hl-1-named-channels-and-rollup-unreleased)
 - [GDPR ports (Unreleased)](#gdpr-ports-unreleased)
 - [Framework-free ports and the entry-recorded event (Unreleased)](#framework-free-ports-and-the-entry-recorded-event-unreleased)
+- [Kept-alive kernel, reset false (1.20.0)](#kept-alive-kernel-reset-false-1200)
 
 ## Execution model assumed
 

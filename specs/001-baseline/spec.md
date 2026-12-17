@@ -194,6 +194,13 @@ As a maintainer, I run the Symfony 8 FrankenPHP demo and CI smoke checks to veri
 | FR-CONC-003 | Commit tracking for `CONFLICT_002` wraps only the connection of the default entity manager, or reuses transaction-doctrine's ledger when its `commit_detection` is on |
 | FR-CONC-004 | A purge that meets a lock conflict after an earlier batch was deleted rethrows it as `ConcurrencyConflict` with `committed: true` (CONFLICT_002, no `Retry-After`); a conflict before any deletion and any other error are rethrown unchanged (1.23) |
 
+### Runtime settings (`FR-RT-*`, REQ-RUNTIME-004, 1.28)
+
+| ID | Requirement |
+| --- | --- |
+| FR-RT-001 | One port, `Settings\HttpLogConfigProviderInterface::current(): HttpLogConfig`, supplies the runtime settings (admin list page size, web-scope retention, and the other leaves of the `nowo_http_log` tree); `HttpLogConfig` validates every value and `HttpLogSettings::SETTINGS` lists the declared keys, the same list as the table in `docs/CONFIGURATION.md` |
+| FR-RT-002 | `ConfiguredHttpLogConfigProvider` is the default (bundle configuration and `%env()%` values, the 1.27 behaviour); `runtime_settings.source: instance_settings` selects `InstanceSettingsHttpLogConfigProvider` over the `http_log` Instance Settings section (`HttpLogRuntimeSettingsSection`), a field left empty or unusable falling back to the configuration |
+
 ### Internationalization (`FR-I18N-*`)
 
 | ID | Requirement |
