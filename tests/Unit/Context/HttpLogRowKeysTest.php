@@ -16,6 +16,10 @@ use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use Stringable;
 
+use function array_merge;
+use function mt_rand;
+use function mt_srand;
+use function range;
 use function str_repeat;
 
 /**
@@ -58,6 +62,12 @@ final class HttpLogRowKeysTest extends TestCase
         yield 'key prefix after a dash' => ['tasks-sk_live_' . str_repeat('x', 8), null];
         yield 'AWS key id after a dash' => ['x-ASIA' . str_repeat('Z9', 8), null];
         yield 'GitLab token after a dash' => ['a-glpat-' . str_repeat('x', 8), null];
+        // ZND-v2-I1: every Slack token family
+        yield 'Slack refresh token' => ['xoxe-1-abc', null];
+        yield 'Slack client token' => ['tasks.xoxc-1', null];
+        yield 'Slack app token' => ['xapp-1-abc', null];
+        // ZND-v2-L1: random letters-only runs
+        yield 'random letters' => ['ABCDEFGHabcdefgh', null];
     }
 
     #[Test]
@@ -98,6 +108,8 @@ final class HttpLogRowKeysTest extends TestCase
         yield 'asia segment' => ['/regions/asia', '/regions/asia'];
         yield 'camelCase segment with four capitals' => ['/api/v1/listBoardsByOwnerName', '/api/v1/listBoardsByOwnerName'];
         yield 'key prefix after an underscore' => ['/hooks/x_ghp_' . str_repeat('a', 8), null];
+        yield 'Slack cookie token segment' => ['/hooks/xoxd-abc', null];
+        yield 'random letters segment' => ['/share/QWERTYuiopASDFGHjkl', null];
     }
 
     #[Test]
@@ -131,6 +143,8 @@ final class HttpLogRowKeysTest extends TestCase
         yield 'GitHub token after a dash' => ['x-ghp_' . str_repeat('A1', 8), null];
         yield 'GitHub token after a colon' => ['1:ghp_' . str_repeat('A1', 8), null];
         yield 'asia id' => ['asia-42', 'asia-42'];
+        yield 'Slack refresh token' => ['xoxe-1-abc', null];
+        yield 'Slack app token after a colon' => ['1:xapp-1', null];
         yield 'stringable' => [new class implements Stringable {
             public function __toString(): string
             {
@@ -209,5 +223,38 @@ final class HttpLogRowKeysTest extends TestCase
 
         $context->reset();
         self::assertNull($context->current()->rowKeys);
+    }
+
+    /** ZND-v2-L1: ordinary camelCase labels and segments are kept. */
+    #[Test]
+    public function camelCaseWordsAreKept(): void
+    {
+        foreach (['ImportBoardsFromClickUp', 'listBoardsByOwnerName', 'syncOrganizationMembers', 'organizationMemberships', 'ExportInvoicesToQuickBooks', 'handleStripeWebhookEvent', 'createPullRequestReview', 'fetchCalendarEventsForUser', 'updateProjectMemberRoles', 'SendWelcomeEmailToNewUser', 'listRepositoryCollaborators', 'getHTTPStatusForRequest', 'parseXMLResponseBody', 'ClickUpTaskSyncHandler', 'MicrosoftGraphMailReader'] as $word) {
+            self::assertSame($word, UsageFieldGuard::feature($word), $word);
+            self::assertSame('/api/' . $word, UsageFieldGuard::pathTemplate('/api/' . $word), $word);
+        }
+    }
+
+    /** ZND-v2-L1: seeded random letters-only tokens are mostly rejected (a heuristic: the rest may pass). */
+    #[Test]
+    public function randomLettersOnlyTokensAreMostlyRejected(): void
+    {
+        $letters = array_merge(range('a', 'z'), range('A', 'Z'));
+        mt_srand(20261219);
+        try {
+            foreach ([22 => 0.85, 32 => 0.97] as $length => $share) {
+                $rejected = 0;
+                for ($i = 0; $i < 1000; ++$i) {
+                    $token = '';
+                    for ($j = 0; $j < $length; ++$j) {
+                        $token .= $letters[mt_rand(0, 51)];
+                    }
+                    $rejected += UsageFieldGuard::pathTemplate('/share/' . $token) === null ? 1 : 0;
+                }
+                self::assertGreaterThanOrEqual($share * 1000, $rejected, $length . ' characters');
+            }
+        } finally {
+            mt_srand();
+        }
     }
 }

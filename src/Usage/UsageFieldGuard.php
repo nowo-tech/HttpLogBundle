@@ -11,6 +11,7 @@ use Stringable;
 use function count;
 use function explode;
 use function filter_var;
+use function implode;
 use function is_finite;
 use function is_float;
 use function is_int;
@@ -68,10 +69,10 @@ final class UsageFieldGuard
      * A value that starts like a well-known credential (JWT, Google, Slack, AWS access key ids: case-sensitive; Stripe,
      * GitHub, GitLab prefixes: any case).
      */
-    private const CREDENTIAL_PREFIX = '/^(?:eyJ|AIza|xox[abposr]-|(?:AKIA|ASIA)[A-Z0-9]{16}|(?i:sk_|rk_|pk_live|pk_test|whsec_|ghp_|gho_|ghs_|ghu_|ghr_|github_pat_|glpat-))/';
+    private const CREDENTIAL_PREFIX = '/^(?:eyJ|AIza|xox[a-z]-|xapp-|(?:AKIA|ASIA)[A-Z0-9]{16}|(?i:sk_|rk_|pk_live|pk_test|whsec_|ghp_|gho_|ghs_|ghu_|ghr_|github_pat_|glpat-))/';
 
     /** The same prefixes at the start or after a separator (`-` `_` `.` `:` `/`): `tasks-sk_live_…`, `1:ghp_…`. */
-    private const CREDENTIAL_PREFIX_ANYWHERE = '/(?:^|(?<=[-_.:\/]))(?:eyJ|AIza|xox[abposr]-|(?:AKIA|ASIA)[A-Z0-9]{16}|(?i:sk_|rk_|pk_live|pk_test|whsec_|ghp_|gho_|ghs_|ghu_|ghr_|github_pat_|glpat-))/';
+    private const CREDENTIAL_PREFIX_ANYWHERE = '/(?:^|(?<=[-_.:\/]))(?:eyJ|AIza|xox[a-z]-|xapp-|(?:AKIA|ASIA)[A-Z0-9]{16}|(?i:sk_|rk_|pk_live|pk_test|whsec_|ghp_|gho_|ghs_|ghu_|ghr_|github_pat_|glpat-))/';
 
     /** Stored in place of a provider code that fails {@see self::errorCodePart()}. */
     public const UNKNOWN_ERROR_CODE = 'unknown';
@@ -225,8 +226,8 @@ final class UsageFieldGuard
     /**
      * 1.30 (ZND-L3): the shapes of a credential in a label or a path segment: a part (split on `.` `:` `/`) that starts
      * like a known key or a JWT at the start or after `-` `_` `.` `:` `/`, 10+ digits, 16+ hex characters with a digit,
-     * or a run of 16+ letters and digits that looks random (4+ upper- and 4+ lower-case letters with a digit or with 3+
-     * single lower-case letters between capitals, or 4+ digits among 4+ letters). A guard, not a proof.
+     * or a run of 16+ letters and digits that looks random (4+ upper- and 4+ lower-case letters with a digit or
+     * {@see self::randomLetters()}, or 4+ digits among 4+ letters). A guard, not a proof.
      */
     private static function looksLikeSecret(string $value): bool
     {
@@ -241,15 +242,34 @@ final class UsageFieldGuard
             $upper  = preg_match_all('/[A-Z]/', $run);
             $lower  = preg_match_all('/[a-z]/', $run);
             $digits = preg_match_all('/[0-9]/', $run);
-            // ordinary camelCase (`ImportBoardsFromClickUp`) has no digit and rarely single lower-case letters between
-            // capitals; random base62 has both
-            $random = $digits > 0 || preg_match_all('/[A-Z](?=[a-z][A-Z])/', $run) >= 3;
-            if (($upper >= 4 && $lower >= 4 && $random) || ($digits >= 4 && $upper + $lower >= 4)) {
+            if (($upper >= 4 && $lower >= 4 && ($digits > 0 || self::randomLetters($run))) || ($digits >= 4 && $upper + $lower >= 4)) {
                 return true;
             }
         }
 
         return false;
+    }
+
+    /**
+     * ZND-v2-L1: a mixed-case run of letters only is random unless its lower-case chunks look like words. Evidence of
+     * randomness: a lower-case chunk of one letter or without a vowel, and capitals in runs of 3+ that add up to 5+
+     * letters (8+ count twice: `ABCDEFGHabcdefgh`); two pieces of evidence reject it (`ImportBoardsFromClickUp` has none, `QWERTYuiopASDFGHjkl` has two).
+     * A heuristic: some random letters-only tokens still pass.
+     */
+    private static function randomLetters(string $run): bool
+    {
+        $evidence = 0;
+        preg_match_all('/[a-z]+/', $run, $chunks);
+        foreach ($chunks[0] as $chunk) {
+            if (strlen($chunk) === 1 || preg_match('/[aeiouy]/', $chunk) !== 1) {
+                ++$evidence;
+            }
+        }
+        preg_match_all('/[A-Z]{3,}/', $run, $capitals);
+        $capitalRuns = strlen(implode('', $capitals[0]));
+        $evidence += $capitalRuns >= 8 ? 2 : ($capitalRuns >= 5 ? 1 : 0);
+
+        return $evidence >= 2;
     }
 
     /** @return list<string> runs of at least `$length` letters and digits */

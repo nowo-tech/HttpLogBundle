@@ -111,7 +111,7 @@ actor subject fail with a `LogicException` (never a silent skip); with the defau
 without the port, **fails the build**: implement `HttpLogActorEraserInterface` (`countByActor()` / `deleteByActor()`)
 before you enable the columns.
 
-The `error_code` secret-prefix list gains `whsec_`, `github_pat_`, `glpat-` and `ASIA`: provider codes starting with
+The `error_code` secret-prefix list gains `whsec_`, `github_pat_`, `glpat-`, `ASIA` and the Slack `xox?-` / `xapp-` families: provider codes starting with
 them are now stored as `unknown`.
 
 ### `feature`, `path_template` and `actor` columns (opt-in)

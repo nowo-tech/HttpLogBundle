@@ -112,7 +112,7 @@ final class UsageFieldGuardTest extends TestCase
         self::assertNull(UsageFieldGuard::errorCode('jane@example.com'));
         self::assertNull(UsageFieldGuard::errorCode('eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2ln'));
         self::assertNull(UsageFieldGuard::errorCode('0f6c2a1e-1111-2222-3333-444455556666'));
-        foreach (['4111111111111111', 'E0123456789', 'deadBEEF01234567', 'dGhpc0lzQVNlY3JldDEyMw', '192.168.1.10', '2001:db8::1', 'bob.smith.example.com', 'sk_live_abc', 'rk_test_abc', 'pk_live_abc', 'ghp_abc', 'gho_abc', 'xoxb-1', 'AKIAIOSFODNN7EXAMPLE', 'AIzaSyA-abc'] as $shape) {
+        foreach (['4111111111111111', 'E0123456789', 'deadBEEF01234567', 'dGhpc0lzQVNlY3JldDEyMw', '192.168.1.10', '2001:db8::1', 'bob.smith.example.com', 'sk_live_abc', 'rk_test_abc', 'pk_live_abc', 'ghp_abc', 'gho_abc', 'xoxb-1', 'xoxe-1-abc', 'xoxc-1', 'xoxd-1', 'xapp-1-abc', 'AKIAIOSFODNN7EXAMPLE', 'AIzaSyA-abc'] as $shape) {
             self::assertNull(UsageFieldGuard::errorCode($shape), $shape);
             self::assertSame('unknown', UsageFieldGuard::errorCodePart($shape), $shape);
         }
