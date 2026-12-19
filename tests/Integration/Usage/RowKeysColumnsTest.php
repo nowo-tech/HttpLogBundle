@@ -36,7 +36,7 @@ use function json_encode;
 use const JSON_THROW_ON_ERROR;
 
 /**
- * 1.30 (Beacon spec 223 HL-2): `feature`, `path_template` and `actor` exist only with `row_keys.columns`; every reader
+ * 1.30 (HL-2): `feature`, `path_template` and `actor` exist only with `row_keys.columns`; every reader
  * and writer follows the mapping, the actor is erased, exported and purged with its rows, and the tenant scope of the
  * read API is unchanged.
  */

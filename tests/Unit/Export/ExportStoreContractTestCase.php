@@ -81,7 +81,7 @@ abstract class ExportStoreContractTestCase extends TestCase
         $restricted = $this->finished($store, ExportFormat::Json, ['web', 'outbound', 'web']);
 
         self::assertCount(2, $store->ready(10));
-        self::assertCount(2, $store->ready(10, null));
+        self::assertCount(2, $store->ready(10));
         self::assertSame([$restricted], array_column($store->ready(10, ['outbound', 'web', 'mailer']), 'name'), 'unrestricted export hidden from restricted viewers');
         self::assertSame([], $store->ready(10, ['web']));
         self::assertNull($store->openRead($open, ['web', 'outbound']));

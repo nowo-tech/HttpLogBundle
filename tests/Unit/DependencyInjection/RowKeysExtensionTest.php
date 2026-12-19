@@ -21,8 +21,10 @@ use Symfony\Component\Config\Definition\Processor;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ParameterBag\EnvPlaceholderParameterBag;
 
+use function array_slice;
+
 /**
- * 1.30 (Beacon spec 223 HL-2): the row-key columns are mapped only on demand, and the actor (personal data) only with an
+ * 1.30 (HL-2): the row-key columns are mapped only on demand, and the actor (personal data) only with an
  * explicit opt-in per channel that needs the columns.
  */
 final class RowKeysExtensionTest extends TestCase
@@ -99,6 +101,54 @@ final class RowKeysExtensionTest extends TestCase
             $this->expectException(InvalidConfigurationException::class);
             $this->expectExceptionMessage('nowo_http_log.row_keys.columns must be a literal boolean');
             (new NowoHttpLogExtension())->load([['security' => ['allow_unauthenticated' => true], 'row_keys' => ['columns' => $placeholder]]], $container);
+        } finally {
+            BaseNode::resetPlaceholders();
+        }
+    }
+
+    /** 1.31: the Messenger row-keys stamp is opt-in, needs the columns, and carries the actor only with outbound.actor. */
+    #[Test]
+    public function messengerRowKeysAreOptInAndCarryTheActorOnlyWhenTheOutboundChannelStoresIt(): void
+    {
+        $default = $this->load(['row_keys' => ['columns' => true], 'outbound' => ['enabled' => true, 'actor' => true]]);
+        self::assertSame([false, false], array_slice($default->getDefinition(NowoHttpLogExtension::CONTEXT_MIDDLEWARE)->getArguments(), 3));
+
+        $keys = $this->load(['row_keys' => ['columns' => true], 'outbound' => ['enabled' => true], 'messenger' => ['propagate_row_keys' => true]]);
+        self::assertSame([true, false], array_slice($keys->getDefinition(NowoHttpLogExtension::CONTEXT_MIDDLEWARE)->getArguments(), 3));
+
+        // a named channel's actor option does not count: only outbound rows are written from a handler's scope
+        $named = $this->load(['row_keys' => ['columns' => true], 'channels' => ['api' => ['path_prefixes' => ['/api'], 'actor' => true]], 'messenger' => ['propagate_row_keys' => true]]);
+        self::assertSame([true, false], array_slice($named->getDefinition(NowoHttpLogExtension::CONTEXT_MIDDLEWARE)->getArguments(), 3));
+
+        $actor = $this->load(['row_keys' => ['columns' => true], 'outbound' => ['enabled' => true, 'actor' => true], 'messenger' => ['propagate_row_keys' => true]]);
+        self::assertSame([true, true], array_slice($actor->getDefinition(NowoHttpLogExtension::CONTEXT_MIDDLEWARE)->getArguments(), 3));
+
+        // without the middleware nothing is registered, and the option is still checked
+        self::assertFalse($this->load(['row_keys' => ['columns' => true], 'outbound' => ['enabled' => true], 'messenger' => ['middleware' => false, 'propagate_row_keys' => true]])->hasDefinition(NowoHttpLogExtension::CONTEXT_MIDDLEWARE));
+    }
+
+    #[Test]
+    public function messengerRowKeysWithoutTheColumnsFailClosed(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('nowo_http_log.messenger.propagate_row_keys needs nowo_http_log.row_keys.columns: true');
+
+        $this->load(['outbound' => ['enabled' => true], 'messenger' => ['propagate_row_keys' => true]]);
+    }
+
+    #[Test]
+    public function messengerRowKeysMustBeALiteralBoolean(): void
+    {
+        $bag       = new EnvPlaceholderParameterBag();
+        $container = new ContainerBuilder($bag);
+        $container->setParameter('kernel.environment', 'test');
+        $placeholder = $bag->get('env(bool:HTTP_LOG_MESSENGER_ROW_KEYS)');
+        BaseNode::setPlaceholderUniquePrefix($bag->getEnvPlaceholderUniquePrefix());
+
+        try {
+            $this->expectException(InvalidConfigurationException::class);
+            $this->expectExceptionMessage('nowo_http_log.messenger.propagate_row_keys must be a literal boolean');
+            (new NowoHttpLogExtension())->load([['security' => ['allow_unauthenticated' => true], 'row_keys' => ['columns' => true], 'outbound' => ['enabled' => true], 'messenger' => ['propagate_row_keys' => $placeholder]]], $container);
         } finally {
             BaseNode::resetPlaceholders();
         }

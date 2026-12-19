@@ -23,7 +23,7 @@ use function range;
 use function str_repeat;
 
 /**
- * 1.30 (Beacon spec 223 HL-2): the row keys a host gives a usage row, their rules, and their scope on the context's
+ * 1.30 (HL-2): the row keys a host gives a usage row, their rules, and their scope on the context's
  * frame stack (worker safe: popped in `finally`, emptied by `kernel.reset`).
  */
 final class HttpLogRowKeysTest extends TestCase
@@ -110,6 +110,11 @@ final class HttpLogRowKeysTest extends TestCase
         yield 'key prefix after an underscore' => ['/hooks/x_ghp_' . str_repeat('a', 8), null];
         yield 'Slack cookie token segment' => ['/hooks/xoxd-abc', null];
         yield 'random letters segment' => ['/share/QWERTYuiopASDFGHjkl', null];
+        // ZND-v-I1 (1.31): a leading dot, as in the well-known URIs
+        yield 'well-known' => ['/.well-known/openid-configuration', '/.well-known/openid-configuration'];
+        yield 'dot only segment' => ['/./boards', null];
+        yield 'dot dot segment' => ['/../boards', null];
+        yield 'dot then digit' => ['/.1/boards', null];
     }
 
     #[Test]
@@ -193,11 +198,22 @@ final class HttpLogRowKeysTest extends TestCase
                     self::assertSame('42', $context->current()->rowKeys?->actor, 'an inner null keeps the outer actor');
                 });
 
-                // run() for another tenant keeps the scope's keys
+                // ZND-I2 (1.31): run() for another tenant keeps the feature but not the actor
                 $context->run('org-2', static function () use ($context): void {
                     self::assertSame('org-2', $context->current()->tenantKey);
-                    self::assertSame('42', $context->current()->rowKeys?->actor);
+                    self::assertSame('tasks.sync', $context->current()->rowKeys?->feature);
+                    self::assertNull($context->current()->rowKeys?->actor);
+
+                    // the host scopes the actor again for the inner tenant's work
+                    $context->runWithRowKeys(new HttpLogRowKeys(actor: 42), static function () use ($context): void {
+                        self::assertSame(['org-2', 'tasks.sync', '42'], [$context->current()->tenantKey, $context->current()->rowKeys?->feature, $context->current()->rowKeys?->actor]);
+                    });
                 });
+
+                // run() for the same tenant (another project) keeps every key
+                $context->run('org-1', static function () use ($context): void {
+                    self::assertSame('42', $context->current()->rowKeys?->actor);
+                }, 'p-2');
             });
             self::assertNull($context->current()->rowKeys);
         });
@@ -209,6 +225,38 @@ final class HttpLogRowKeysTest extends TestCase
         }
         self::assertSame(0, $context->depth());
         self::assertNull($context->current()->rowKeys);
+    }
+
+    /** ZND-I2 (1.31): the actor leaves only on a real tenant change. */
+    #[Test]
+    public function anotherTenantDropsOnlyTheActor(): void
+    {
+        $context = new HttpLogContext();
+
+        // an actor-only scope for org-1: nothing is left for org-2
+        $context->runFrame(new HttpLogFrame('org-1', rowKeys: new HttpLogRowKeys(actor: 7)), static function () use ($context): void {
+            $context->run('org-2', static function () use ($context): void {
+                self::assertNull($context->current()->rowKeys);
+            });
+        });
+
+        // no tenant in scope yet (a resolver that returns the actor only): entering a tenant keeps the actor
+        $context->runFrame(new HttpLogFrame(rowKeys: new HttpLogRowKeys('tasks.sync', '/boards/{id}', 7)), static function () use ($context): void {
+            $context->run('org-1', static function () use ($context): void {
+                self::assertSame('7', $context->current()->rowKeys?->actor);
+            });
+        });
+
+        // a scope without an actor is kept as is
+        $keys = new HttpLogRowKeys('tasks.sync');
+        $context->runFrame(new HttpLogFrame('org-1', rowKeys: $keys), static function () use ($context, $keys): void {
+            $context->run('org-2', static function () use ($context, $keys): void {
+                self::assertSame($keys, $context->current()->rowKeys);
+            });
+        });
+
+        self::assertSame(['/boards/{id}', null], [(new HttpLogRowKeys(pathTemplate: '/boards/{id}', actor: 7))->withoutActor()?->pathTemplate, (new HttpLogRowKeys(pathTemplate: '/boards/{id}', actor: 7))->withoutActor()?->actor]);
+        self::assertSame(0, $context->depth());
     }
 
     #[Test]

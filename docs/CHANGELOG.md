@@ -64,6 +64,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Row keys across Messenger (opt-in, `messenger.propagate_row_keys: false`).** With the option on (it needs `row_keys.columns: true`), the context middleware adds one `HttpLogRowKeysStamp` next to the `HttpLogContextStamp` on the first dispatch, with the `feature` and `path_template` in scope and, only while `outbound.actor` is on, the `actor`; around the handler the frame gets them back, so the handler's outbound rows carry the keys of the scope that dispatched the message. Nothing else is serialized; each value goes through the row-key guard when the stamp is built and again when it is handled (an edited or older payload never widens what is stored), and without `outbound.actor` an actor found on a message is not restored. Literal boolean (a non-boolean or the option without the columns fails the build). Off: nothing changes, and a stamp found on a message is ignored.
+
+### Changed
+
+- **`HttpLogContext::run()` for another tenant drops the actor (ZND-I2).** When the enclosing scope has a different tenant, the inner frame keeps the feature and path template but not the actor, so the inner tenant's rows no longer carry an actor given for the outer tenant's work. Entering a tenant from a scope without one, or the same tenant, keeps every key. To keep the 1.30 behaviour, scope the actor again inside: `runWithRowKeys(new HttpLogRowKeys(actor: $id), $fn)`.
+- Path templates accept a segment with a leading dot (`/.well-known/openid-configuration`); `.`, `..` and a dot followed by a digit are still rejected.
+
 ## [1.30.0] - 2026-12-19
 
 ### Added

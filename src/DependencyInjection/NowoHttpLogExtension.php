@@ -549,7 +549,7 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
     }
 
     /**
-     * 1.27 (Beacon spec 235): {@see CorrelationIds} reads the host's `CorrelationIdProviderInterface` service when one is
+     * 1.27 (spec 235): {@see CorrelationIds} reads the host's `CorrelationIdProviderInterface` service when one is
      * registered (`use_provider`; HttpLog registers none itself, so a host without one keeps the 1.26 ids), and
      * `columns` maps `correlation_id` / `upstream_id` (no migration while it is off).
      *
@@ -579,7 +579,7 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
     }
 
     /**
-     * 1.30 (Beacon spec 223 HL-2): `row_keys.columns` maps `feature`, `path_template` and `actor` on the usage rows (no
+     * 1.30 (HL-2): `row_keys.columns` maps `feature`, `path_template` and `actor` on the usage rows (no
      * migration while it is off). The actor is personal data: a channel stores it only with `actor: true`, which needs
      * the columns; the default GDPR subject resolver then also yields the user's id.
      *
@@ -626,6 +626,22 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
         }
 
         return $columns;
+    }
+
+    /**
+     * 1.31: `messenger.propagate_row_keys` must be a literal boolean (it decides what is serialized into the envelope)
+     * and needs the row-key columns.
+     */
+    private function propagateRowKeys(mixed $option, bool $columns): bool
+    {
+        if (!is_bool($option)) {
+            throw new InvalidConfigurationException('nowo_http_log.messenger.propagate_row_keys must be a literal boolean: it decides what is serialized into the Messenger envelope at compile time (no %env()%).');
+        }
+        if ($option && !$columns) {
+            throw new InvalidConfigurationException('nowo_http_log.messenger.propagate_row_keys needs nowo_http_log.row_keys.columns: true and an enabled usage channel: the keys are only stored in the row-key columns.');
+        }
+
+        return $option;
     }
 
     /**
@@ -745,7 +761,7 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
         $outbound = $config['outbound'];
         /** @var array{enabled: mixed, retention_days: int|null, providers: array<string, array{schemes: list<string>}>} $mailer */
         $mailer = $config['mailer'];
-        /** @var array{middleware: bool, propagate_tenant: bool} $messenger */
+        /** @var array{middleware: bool, propagate_tenant: bool, propagate_row_keys: mixed} $messenger */
         $messenger = $config['messenger'];
         /** @var array<string, array{path_prefixes: list<string>, routes: list<string>, exclude_path_prefixes: list<string>, exclude_routes: list<string>, sampling_rate: float, error_status_min: int, retention_days: int|null, client_ip: string, user: bool, rollup: bool}> $named */
         $named = $config['channels'];
@@ -804,9 +820,17 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
         $container->setAlias(HttpLogRowKeysContextInterface::class, HttpLogContext::class)->setPublic(true);
         $actor = $this->registerRowKeys($container, $config, $usageColumns);
 
+        $propagateRowKeys = $this->propagateRowKeys($messenger['propagate_row_keys'], $actor);
         if ($messenger['middleware']) {
             $container->setDefinition(self::CONTEXT_MIDDLEWARE, (new Definition(HttpLogContextMiddleware::class))
-                ->setArguments([new Reference(HttpLogContext::class), $messenger['propagate_tenant'], $logger])
+                ->setArguments([
+                    new Reference(HttpLogContext::class),
+                    $messenger['propagate_tenant'],
+                    $logger,
+                    $propagateRowKeys,
+                    // the actor only crosses the transport while the outbound channel, which writes it, stores it
+                    $propagateRowKeys && $outboundEnabled && $config['outbound']['actor'] === true,
+                ])
                 ->addTag('monolog.logger', ['channel' => self::LOGGER_CHANNEL]));
         }
 

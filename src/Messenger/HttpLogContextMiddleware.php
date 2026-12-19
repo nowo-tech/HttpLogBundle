@@ -6,6 +6,7 @@ namespace Nowo\HttpLogBundle\Messenger;
 
 use Nowo\HttpLogBundle\Context\HttpLogContext;
 use Nowo\HttpLogBundle\Context\HttpLogFrame;
+use Nowo\HttpLogBundle\Context\HttpLogRowKeys;
 use Nowo\HttpLogBundle\Usage\UsageCapture;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -28,7 +29,13 @@ use function str_starts_with;
  *   envelope, so the id is stable across retries and transports.
  * - On handle (`ReceivedStamp`): pushes a frame (tenant and project of the stamp, message id of the stamp or else the
  *   transport id) for the handler and pops it in `finally`.
+ * - 1.31, with `messenger.propagate_row_keys` (opt-in): with that stamp also one {@see HttpLogRowKeysStamp} with the
+ *   feature and path template in scope and, only while `outbound.actor` is on, the actor; on handle the frame gets
+ *   them back (re-validated, the actor again only while it is on). Without the option a stamp found on a message is
+ *   ignored and the handler's frame has no row keys, as before.
  * - The bundle's own messages get neither a stamp nor a frame.
+ *
+ * Worker safe: configuration only, no state between messages.
  */
 final readonly class HttpLogContextMiddleware implements MiddlewareInterface
 {
@@ -40,6 +47,10 @@ final readonly class HttpLogContextMiddleware implements MiddlewareInterface
         private HttpLogContext $context,
         private bool $propagateTenant = true,
         ?LoggerInterface $logger = null,
+        // 1.31: carry the row keys from dispatch to handle (messenger.propagate_row_keys)
+        private bool $propagateRowKeys = false,
+        // 1.31: carry the actor too (messenger.propagate_row_keys and outbound.actor); never without $propagateRowKeys
+        private bool $propagateActor = false,
     ) {
         $this->logger = $logger ?? new NullLogger();
     }
@@ -54,10 +65,11 @@ final readonly class HttpLogContextMiddleware implements MiddlewareInterface
             return $stack->next()->handle($this->stamped($envelope), $stack);
         }
 
-        $stamp = $envelope->last(HttpLogContextStamp::class);
-        $frame = $stamp instanceof HttpLogContextStamp
-            ? new HttpLogFrame($stamp->tenantKey, $stamp->projectKey, $stamp->messageId)
-            : new HttpLogFrame(messengerMessageId: $this->transportMessageId($envelope));
+        $stamp   = $envelope->last(HttpLogContextStamp::class);
+        $rowKeys = $this->handledRowKeys($envelope);
+        $frame   = $stamp instanceof HttpLogContextStamp
+            ? new HttpLogFrame($stamp->tenantKey, $stamp->projectKey, $stamp->messageId, rowKeys: $rowKeys)
+            : new HttpLogFrame(messengerMessageId: $this->transportMessageId($envelope), rowKeys: $rowKeys);
 
         return $this->context->runFrame($frame, static fn (): Envelope => $stack->next()->handle($envelope, $stack));
     }
@@ -69,18 +81,32 @@ final readonly class HttpLogContextMiddleware implements MiddlewareInterface
         }
 
         try {
-            $frame = $this->context->current();
-
-            return $envelope->with(new HttpLogContextStamp(
+            $frame    = $this->context->current();
+            $envelope = $envelope->with(new HttpLogContextStamp(
                 UsageCapture::newEventId(),
                 $this->propagateTenant ? $frame->tenantKey : null,
                 $this->propagateTenant ? $frame->projectKey : null,
             ));
+            // 1.31: added with the context stamp only, so a re-dispatch never takes the keys of another scope
+            $rowKeys = $this->propagateRowKeys ? HttpLogRowKeysStamp::fromRowKeys($frame->rowKeys, $this->propagateActor) : null;
+
+            return $rowKeys instanceof HttpLogRowKeysStamp ? $envelope->with($rowKeys) : $envelope;
         } catch (Throwable $exception) {
             $this->logger->warning('HTTP log context stamp not added.', ['exception_class' => $exception::class]);
 
             return $envelope;
         }
+    }
+
+    private function handledRowKeys(Envelope $envelope): ?HttpLogRowKeys
+    {
+        if (!$this->propagateRowKeys) {
+            return null;
+        }
+
+        $stamp = $envelope->last(HttpLogRowKeysStamp::class);
+
+        return $stamp instanceof HttpLogRowKeysStamp ? $stamp->rowKeys($this->propagateActor) : null;
     }
 
     private function transportMessageId(Envelope $envelope): ?string

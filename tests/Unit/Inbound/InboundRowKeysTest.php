@@ -36,7 +36,7 @@ use function sys_get_temp_dir;
 use const JSON_THROW_ON_ERROR;
 
 /**
- * 1.30 (Beacon spec 223 HL-2): a named channel's row takes the feature and path template its resolver returns, and the
+ * 1.30 (HL-2): a named channel's row takes the feature and path template its resolver returns, and the
  * actor only with the channel's `actor: true`; the guard drops invalid or credential-like values; the request frame
  * carries the feature and actor to the outbound calls of the request.
  */

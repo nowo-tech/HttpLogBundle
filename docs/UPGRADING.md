@@ -5,6 +5,7 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 1.31.0](#to-1310)
 - [To 1.30.0](#to-1300)
   - [`feature`, `path_template` and `actor` columns (opt-in)](#feature-path_template-and-actor-columns-opt-in)
 - [To 1.29.0](#to-1290)
@@ -91,6 +92,31 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
   - [From this version onward](#from-this-version-onward)
 
 ## Unreleased
+
+## To 1.31.0
+
+From **1.30.0**:
+
+```bash
+composer update nowo-tech/http-log-bundle
+```
+
+- **`HttpLogContext::run()` for another tenant no longer keeps the actor.** In 1.30 a `run($otherTenant, ...)` inside a
+  scope with an actor put that actor on the other tenant's rows. From 1.31 the inner frame keeps `feature` and
+  `path_template` only when the enclosing scope has a different tenant. Entering a tenant from a scope without one (a
+  resolver that returns only the actor) or running for the same tenant keeps every key. If your cross-tenant work is
+  done on behalf of the same person and you want the 1.30 behaviour, scope the actor again inside:
+
+  ```php
+  $context->run($otherTenant, fn () => $rowKeys->runWithRowKeys(new HttpLogRowKeys(actor: $user->getId()), $fn));
+  ```
+
+- **Optional:** `messenger.propagate_row_keys: true` (needs `row_keys.columns: true`) carries the row keys from dispatch
+  to the handler. The actor crosses the transport only while `outbound.actor` is on; it is then personal data at rest in
+  your transport (and the failure transport) until the message is handled. `HttpLogContextMiddleware` gains two
+  trailing optional constructor arguments (`$propagateRowKeys`, `$propagateActor`, both `false`); the stamp class is
+  `Nowo\HttpLogBundle\Messenger\HttpLogRowKeysStamp`.
+- Path templates now accept a leading dot in a segment (`/.well-known/openid-configuration`).
 
 ## To 1.30.0
 
