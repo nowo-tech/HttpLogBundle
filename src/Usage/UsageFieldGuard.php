@@ -18,6 +18,8 @@ use function is_numeric;
 use function is_string;
 use function mb_strlen;
 use function preg_match;
+use function preg_match_all;
+use function preg_split;
 use function sprintf;
 use function strlen;
 use function strtolower;
@@ -60,8 +62,11 @@ final class UsageFieldGuard
     /** One provider error code (`outbound.providers.<name>.error_code`). */
     private const ERROR_CODE_PART = '/^[A-Za-z0-9_.:-]{1,64}\z/';
 
-    /** A UUID, or a value that starts like a well-known credential (JWT, Stripe, GitHub, Slack, AWS, Google keys). */
-    private const ERROR_CODE_OPAQUE = '/^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z|(?:eyJ|sk_|rk_|pk_live|pk_test|ghp_|gho_|ghs_|ghu_|ghr_|xox|AKIA|AIza))/i';
+    /** A UUID (an identifier, not a code). */
+    private const UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z/i';
+
+    /** A value that starts like a well-known credential (JWT, Stripe, GitHub, GitLab, Slack, AWS, Google keys). */
+    private const CREDENTIAL_PREFIX = '/^(?:eyJ|sk_|rk_|pk_live|pk_test|whsec_|ghp_|gho_|ghs_|ghu_|ghr_|github_pat_|glpat-|xox|AKIA|ASIA|AIza)/i';
 
     /** Stored in place of a provider code that fails {@see self::errorCodePart()}. */
     public const UNKNOWN_ERROR_CODE = 'unknown';
@@ -194,7 +199,8 @@ final class UsageFieldGuard
     private static function isCode(string $value): bool
     {
         if (preg_match(self::ERROR_CODE_PART, $value) !== 1
-            || preg_match(self::ERROR_CODE_OPAQUE, $value) === 1
+            || preg_match(self::UUID, $value) === 1
+            || preg_match(self::CREDENTIAL_PREFIX, $value) === 1
             || preg_match('/[0-9]{10}|[0-9a-f]{16}/i', $value) === 1 // account / card / phone numbers, hex ids
             || substr_count($value, '.') >= 2 // host names, JWT-like tokens
             || filter_var($value, FILTER_VALIDATE_IP) !== false
@@ -202,15 +208,47 @@ final class UsageFieldGuard
             return false;
         }
         // a long run that mixes upper case, lower case and digits is a key or a token, not a word
-        if (preg_match_all('/[A-Za-z0-9]{20,}/', $value, $runs) > 0) {
-            foreach ($runs[0] as $run) {
-                if (preg_match('/[a-z]/', $run) === 1 && preg_match('/[A-Z]/', $run) === 1 && preg_match('/[0-9]/', $run) === 1) {
-                    return false;
-                }
+        foreach (self::runs($value, 20) as $run) {
+            if (preg_match('/[a-z]/', $run) === 1 && preg_match('/[A-Z]/', $run) === 1 && preg_match('/[0-9]/', $run) === 1) {
+                return false;
             }
         }
 
         return true;
+    }
+
+    /**
+     * 1.30 (ZND-L3): the shapes of a credential in a label or a path segment: a part (split on `.` `:` `/`) that starts
+     * like a known key or a JWT, 10+ digits, 16+ hex characters with a digit, or a run of 16+ letters and digits that looks random (at least
+     * 4 upper- and 4 lower-case letters, or 4 digits among letters). A guard, not a proof.
+     */
+    private static function looksLikeSecret(string $value): bool
+    {
+        foreach (preg_split('/[.:\/]/', $value) ?: [] as $part) {
+            if (preg_match(self::CREDENTIAL_PREFIX, $part) === 1) {
+                return true;
+            }
+        }
+        // 10+ digits, or 16+ hex characters with a digit (a hash, a hex key; `abbbbbbbbbbbbbbbbb` is a word)
+        if (preg_match('/[0-9]{10}|(?=[a-f]*[0-9])[0-9a-f]{16}/i', $value) === 1) {
+            return true;
+        }
+        foreach (self::runs($value, 16) as $run) {
+            $upper  = preg_match_all('/[A-Z]/', $run);
+            $lower  = preg_match_all('/[a-z]/', $run);
+            $digits = preg_match_all('/[0-9]/', $run);
+            if (($upper >= 4 && $lower >= 4) || ($digits >= 4 && $upper + $lower >= 4)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /** @return list<string> runs of at least `$length` letters and digits */
+    private static function runs(string $value, int $length): array
+    {
+        return preg_match_all(sprintf('/[A-Za-z0-9]{%d,}/', $length), $value, $runs) > 0 ? $runs[0] : [];
     }
 
     /**
@@ -302,19 +340,20 @@ final class UsageFieldGuard
     }
 
     /**
-     * 1.30: a host-supplied feature label (`tasks.sync`): a letter, then at most 63 of A-Z a-z 0-9 `_` `.` `:` `-`, else
-     * null (never truncated).
+     * 1.30: a host-supplied feature label (`tasks.sync`): a letter, then at most 63 of A-Z a-z 0-9 `_` `.` `:` `-`, and
+     * not credential-shaped ({@see self::looksLikeSecret()}), else null (never truncated).
      */
     public static function feature(mixed $value): ?string
     {
-        return is_string($value) && preg_match(self::FEATURE, $value) === 1 ? $value : null;
+        return is_string($value) && preg_match(self::FEATURE, $value) === 1 && !self::looksLikeSecret($value) ? $value : null;
     }
 
     /**
      * 1.30: a host-supplied path template (`/api/v1/boards/{id}`), else null. At most 255 characters and 16 segments; each
      * segment is a `{name}` placeholder or a word (a letter, then letters, `_`, `.`, `-`, at most two trailing digits:
-     * `v2`, `boards`, `oauth2`). Ids, UUIDs, hashes, e-mail addresses, encoded characters, a query string or a fragment
-     * fail the rule: the raw path never fits.
+     * `v2`, `boards`, `oauth2`) that is not credential-shaped ({@see self::looksLikeSecret()}). Rejected: numeric ids,
+     * UUIDs, hashes, e-mail addresses, encoded characters, a query string or a fragment, known key prefixes and
+     * random-looking runs. A guard, not a proof: hosts pass their route template, never the requested path.
      */
     public static function pathTemplate(mixed $value): ?string
     {
@@ -329,7 +368,7 @@ final class UsageFieldGuard
             return null;
         }
         foreach ($segments as $segment) {
-            if (preg_match(self::TEMPLATE_SEGMENT, $segment) !== 1) {
+            if (preg_match(self::TEMPLATE_SEGMENT, $segment) !== 1 || ($segment[0] !== '{' && self::looksLikeSecret($segment))) {
                 return null;
             }
         }
@@ -338,9 +377,10 @@ final class UsageFieldGuard
     }
 
     /**
-     * 1.30: the id of the user a call was made for or by (a row id or a UUID, never an e-mail address or a token): a
-     * positive integer, or 1 to 64 of A-Z a-z 0-9 `.` `_` `:` `-` starting with a letter or digit (a `Stringable`
-     * such as a Uid object is cast), else null.
+     * 1.30: the id of the user a call was made for or by (a row id, a UUID or a ULID): a positive integer, or 1 to 64 of
+     * A-Z a-z 0-9 `.` `_` `:` `-` starting with a letter or digit (a `Stringable` such as a Uid object is cast), else
+     * null. E-mail addresses do not fit, and values that start like a known key or a JWT are rejected; random ids of
+     * other shapes are accepted, so hosts pass the user's id, never a credential.
      */
     public static function actor(mixed $value): ?string
     {
@@ -351,7 +391,7 @@ final class UsageFieldGuard
             $value = (string) $value;
         }
 
-        return is_string($value) && preg_match(self::ACTOR, $value) === 1 ? $value : null;
+        return is_string($value) && preg_match(self::ACTOR, $value) === 1 && preg_match(self::CREDENTIAL_PREFIX, $value) !== 1 ? $value : null;
     }
 
     public static function eventId(mixed $value): ?string

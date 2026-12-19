@@ -628,9 +628,9 @@ channels; never web or mailer rows) can carry three keys the host gives:
 
 | Key | Column | Rule (anything else is dropped, never truncated) |
 |---|---|---|
-| `feature` | `feature` | A label of the host feature that made the call: `^[A-Za-z][A-Za-z0-9_.:-]{0,63}$` (`tasks.sync`, `billing:charge`). |
-| `path_template` | `path_template` | The host's own template of the path: starts with `/`, at most 255 characters and 16 segments, each a word (letters, `_ . -`, at most two trailing digits: `v1`, `oauth2`) or a `{name}` placeholder. Numeric ids, UUIDs, hashes, e-mail addresses, encoded characters, query strings and fragments are rejected, so a raw path never lands there. `path` keeps the bundle's template. |
-| `actor` | `actor` | The id of the user the call was made by or for: a positive integer, or 1 to 64 of `A-Z a-z 0-9 . _ : -` (a UUID, a ULID). Never an e-mail address. Stored **only** on a channel with `actor: true`: see [Personal data: the actor](#personal-data-the-actor). |
+| `feature` | `feature` | A label of the host feature that made the call: `^[A-Za-z][A-Za-z0-9_.:-]{0,63}$` (`tasks.sync`, `billing:charge`). Credential shapes are rejected: a part starting like a known key or a JWT (`eyJ`, `sk_`, `ghp_`, `xox`, `AKIA`…), 10+ digits, 16+ hex characters with a digit, or a run of 16+ letters and digits that looks random (4+ upper- and 4+ lower-case letters, or 4+ digits among letters). |
+| `path_template` | `path_template` | The host's own template of the path: starts with `/`, at most 255 characters and 16 segments, each a word (letters, `_ . -`, at most two trailing digits: `v1`, `oauth2`) or a `{name}` placeholder. Rejected: numeric ids, UUIDs, hashes, e-mail addresses, encoded characters, query strings, fragments and segments with the credential shapes of `feature`. This is a guard, not a proof: pass your route template, never the requested path. `path` keeps the bundle's template. |
+| `actor` | `actor` | The id of the user the call was made by or for: a positive integer, or 1 to 64 of `A-Z a-z 0-9 . _ : -` (a UUID, a ULID). E-mail addresses do not fit and values starting like a known key or a JWT are rejected; other random ids are accepted, so pass the user's id, never a credential. Stored **only** on a channel with `actor: true`: see [Personal data: the actor](#personal-data-the-actor). |
 
 Give them per call, per scope, or per named-channel request:
 
@@ -670,6 +670,9 @@ work. It is off by default and stored only by a channel that opts in (`outbound.
 
 - **What is stored**: the id the host gives (or that its resolver returns), nothing derived from it, on per-call rows of
   the opted-in channels. Never in the rollup buckets.
+- **Unique across tenants**: erasure and export match the actor value on every row, whatever the tenant. Use an id that
+  names one person in the whole installation (a global row id or a UUID), never a per-tenant number, or one person's
+  erasure would delete another tenant's user's rows.
 - **Lawful basis**: the host is the controller. Document why it stores it (typically legitimate interest in per-user
   usage and abuse analysis, or the performance of a contract for usage billing), in its records of processing and in
   the privacy notice, and keep the channel's `retention_days` as short as that purpose allows.
@@ -677,10 +680,15 @@ work. It is off by default and stored only by a channel that opts in (`outbound.
   `HttpLogActorEraserInterface::countByActor()` / `deleteByActor()` (public, implemented by the default eraser): exact
   match, keyset batches, the same transaction and event rules as the other subjects, and captures of the same request
   with the erased actor are dropped. With the UserKit bridge, the default subject resolver adds the user's `getId()`
-  while a channel stores the actor; a custom resolver must return `fromActor()` itself.
+  while the row-key columns are mapped (also after the `actor` options are switched off, so earlier rows stay
+  erasable); a custom resolver must return `fromActor()` itself. A host eraser aliased to
+  `HttpLogPersonalDataEraserInterface` must also implement `HttpLogActorEraserInterface` while a channel stores the
+  actor: the build fails otherwise.
 - **Export**: `HttpLogPersonalDataExporterInterface::export(HttpLogPersonalDataSubject::fromActor($id))` returns the
-  rows of that actor; every exported entry also carries `feature`, `path_template` and `actor` while the columns are
-  mapped.
+  rows of that actor, each with its own `actor`, `feature` and `path_template`, and **without client IP** (`client_ip`
+  is null, no `client_ip_windows`): the actor tags calls a person caused, which another person's address may have made.
+  Exports by user identifier or client IP carry `feature` and `path_template` but never an `actor`, so an export by a
+  shared IP does not reveal other people's ids.
 - **Retention**: rows with an actor are purged by their channel's `retention_days` like every row.
 
 ## Named inbound channels

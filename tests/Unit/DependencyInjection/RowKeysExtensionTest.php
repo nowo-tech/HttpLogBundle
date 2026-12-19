@@ -56,6 +56,17 @@ final class RowKeysExtensionTest extends TestCase
         self::assertSame([['event' => 'loadClassMetadata', 'priority' => 100]], $container->getDefinition(RowKeysColumnsListener::class)->getTag('doctrine.event_listener'));
         self::assertTrue($container->getDefinition(OutboundCapturePolicy::class)->getArgument(7));
         self::assertTrue($container->getDefinition(UserIdentifierSubjectResolver::class)->getArgument('$actorSubjects'));
+        self::assertSame(['outbound.actor', 'channels.api.actor'], $container->getParameter(NowoHttpLogExtension::ACTOR_CHANNELS_PARAMETER));
+    }
+
+    /** ZND-L2: actor rows written earlier stay erasable and exportable once the actor options are off. */
+    #[Test]
+    public function mappedColumnsKeepActorSubjectsWithoutAnActorChannel(): void
+    {
+        $container = $this->load(['row_keys' => ['columns' => true], 'outbound' => ['enabled' => true]]);
+
+        self::assertTrue($container->getDefinition(UserIdentifierSubjectResolver::class)->getArgument('$actorSubjects'));
+        self::assertFalse($container->hasParameter(NowoHttpLogExtension::ACTOR_CHANNELS_PARAMETER));
     }
 
     #[Test]

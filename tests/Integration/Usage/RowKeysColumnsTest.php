@@ -31,6 +31,9 @@ use Symfony\Component\Clock\MockClock;
 use function array_column;
 use function array_map;
 use function count;
+use function json_encode;
+
+use const JSON_THROW_ON_ERROR;
 
 /**
  * 1.30 (Beacon spec 223 HL-2): `feature`, `path_template` and `actor` exist only with `row_keys.columns`; every reader
@@ -198,10 +201,37 @@ final class RowKeysColumnsTest extends TestCase
         self::assertSame(['42', '42'], array_column($export['entries'], 'actor'));
         self::assertContains('/api/v1/boards/{id}', array_column($export['entries'], 'path_template'));
 
-        // a user-identifier export carries the keys too
+        // a user-identifier export carries the feature, never the actor
         $byUser = (new HttpLogPersonalDataExporter($this->seeded()->repository()))->export(HttpLogPersonalDataSubject::fromUserIdentifier('ana'));
         self::assertSame(1, $byUser['total']);
-        self::assertSame('7', $byUser['entries'][0]['actor'] ?? null);
+        self::assertSame('tasks.sync', $byUser['entries'][0]['feature'] ?? null);
+        self::assertArrayNotHasKey('actor', $byUser['entries'][0]);
+    }
+
+    /** ZND-L1: two actors behind one address: neither export reveals the other, and no export joins actor and IP. */
+    #[Test]
+    public function exportsNeverJoinAnActorWithAnotherSubject(): void
+    {
+        $db     = new UsageTestDatabase(rowKeys: true);
+        $writer = new UsageEntryWriter($db);
+        $at     = new DateTimeImmutable(self::NOW);
+        $writer->write(new UsageCapture('api', $at, 'GET', '/boards', clientIp: '203.0.113.7', userIdentifier: 'ana', feature: 'tasks.sync', actor: '42'));
+        $writer->write(new UsageCapture('api', $at->modify('+1 second'), 'GET', '/boards', clientIp: '203.0.113.7', userIdentifier: 'bob', feature: 'tasks.sync', actor: '7'));
+        $exporter = new HttpLogPersonalDataExporter($db->repository());
+
+        $byIp = $exporter->export(HttpLogPersonalDataSubject::fromClientIp('203.0.113.7'));
+        self::assertSame(2, $byIp['total']);
+        foreach ($byIp['entries'] as $entry) {
+            self::assertArrayNotHasKey('actor', $entry);
+        }
+        self::assertStringNotContainsString('"42"', json_encode($byIp, JSON_THROW_ON_ERROR));
+
+        $byActor = $exporter->export(HttpLogPersonalDataSubject::fromActor('42'));
+        self::assertSame(1, $byActor['total']);
+        self::assertSame([], $byActor['client_ip_windows']);
+        self::assertSame([['42', null]], array_map(static fn (array $e): array => [$e['actor'] ?? '', $e['client_ip']], $byActor['entries']));
+        self::assertStringNotContainsString('203.0.113.7', json_encode($byActor, JSON_THROW_ON_ERROR));
+        self::assertStringNotContainsString('"7"', json_encode($byActor, JSON_THROW_ON_ERROR));
     }
 
     #[Test]

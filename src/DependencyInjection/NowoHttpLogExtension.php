@@ -132,6 +132,9 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
     /** 1.24: container parameter holding `doctrine.entity_manager` (string, or null for whichever manager maps it). */
     public const ENTITY_MANAGER_PARAMETER = 'nowo_http_log.doctrine.entity_manager';
 
+    /** 1.30: container parameter listing the `*.actor` options that are on (only set while one is). */
+    public const ACTOR_CHANNELS_PARAMETER = 'nowo_http_log.row_keys.actor_channels';
+
     /**
      * Feature block => [class or trait that must exist, Composer package that provides it].
      *
@@ -613,8 +616,12 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
             $container->setDefinition(RowKeysColumnsListener::class, (new Definition(RowKeysColumnsListener::class))
                 ->addTag('doctrine.event_listener', ['event' => 'loadClassMetadata', 'priority' => 100]));
         }
-        if ($actors !== [] && $container->hasDefinition(UserIdentifierSubjectResolver::class)) {
+        // ZND-L2: actor rows stay erasable and exportable after a channel's actor option is switched off
+        if ($columns && $container->hasDefinition(UserIdentifierSubjectResolver::class)) {
             $container->getDefinition(UserIdentifierSubjectResolver::class)->setArgument('$actorSubjects', true);
+        }
+        if ($actors !== []) {
+            $container->setParameter(self::ACTOR_CHANNELS_PARAMETER, $actors); // checked by ActorEraserPass
         }
 
         return $columns;

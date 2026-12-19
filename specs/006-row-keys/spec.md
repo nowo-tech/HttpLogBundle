@@ -37,7 +37,8 @@ As a host operator, I see the calls made for one user, and that user's erasure a
 
 **Acceptance:** With `outbound.actor: true` / `channels.<name>.actor: true` (default `false`; either without the
 columns fails the build), per-call rows store the actor; `HttpLogPersonalDataSubject::fromActor()` erases (exact,
-batched, LY-L2 skip list) and exports its rows; the UserKit bridge's default resolver adds the user's `getId()`;
+batched, LY-L2 skip list) and exports its rows (no client IP); the UserKit bridge's default resolver adds the user's
+`getId()` while the columns are mapped; the actor must be unique across tenants;
 retention purges them like every row. Count-only rollup events never carry the actor.
 
 ## Functional requirements (`FR-*`)
@@ -45,10 +46,10 @@ retention purges them like every row. Count-only rollup events never carry the a
 | ID | Requirement |
 | --- | --- |
 | FR-ROWK-001 | `row_keys.columns` (default `false`, literal boolean): `Doctrine\RowKeysColumnsListener` maps nullable `feature` (`VARCHAR(64)`), `path_template` (`VARCHAR(255)`), `actor` (`VARCHAR(64)`) and the indexes `idx_http_log_feature` / `idx_http_log_actor` (`… , created_at`), only while a usage channel is enabled; exact-match collation on MySQL / MariaDB. Every reader / writer checks `hasField`. |
-| FR-ROWK-002 | `UsageFieldGuard::feature()`, `pathTemplate()`, `actor()` define the rules; invalid values become `NULL` (never truncated); `UsageCapture::fromArray()` re-validates the Messenger payload. |
+| FR-ROWK-002 | `UsageFieldGuard::feature()`, `pathTemplate()`, `actor()` define the rules (credential shapes rejected, ZND-L3); invalid values become `NULL` (never truncated); `UsageCapture::fromArray()` re-validates the Messenger payload. |
 | FR-ROWK-003 | Sources: `extra.nowo_http_log.{feature,path_template,actor}` per call (removed before the inner client), `HttpLogRowKeysContextInterface::runWithRowKeys()` per scope (frame copied from the current one, popped in `finally`, emptied by `kernel.reset`), `HttpLogRequestContext::$feature/$pathTemplate/$actor` per named-channel request (checked by the credential guard; feature and actor propagate to the request's outbound calls). Per-call keys win key by key. |
 | FR-ROWK-004 | The actor is written only with the channel's opt-in, only on per-call rows. |
-| FR-ROWK-005 | GDPR: `HttpLogPersonalDataSubject::TYPE_ACTOR`, `HttpLogActorEraserInterface` (default eraser), `HttpLogPersonalDataErasure` (a host eraser without the port fails with `LogicException`), the exporter (by actor; entries carry the three keys), `HttpLogErasedSubjects` (actors), `UserIdentifierSubjectResolver` (`getId()` while a channel stores the actor). |
+| FR-ROWK-005 | GDPR: `HttpLogPersonalDataSubject::TYPE_ACTOR`, `HttpLogActorEraserInterface` (default eraser), `HttpLogPersonalDataErasure` (a host eraser without the port fails with `LogicException`), `ActorEraserPass` (a host eraser without the port fails the build while a channel stores the actor), the exporter (by actor without client IP; `actor` only in an actor export), `HttpLogErasedSubjects` (actors), `UserIdentifierSubjectResolver` (`getId()` while the columns are mapped). |
 | FR-ROWK-006 | Admin: exact `feature` / `actor` filters (form option `row_keys`), the three keys on the entry page, export columns `feature`, `pathTemplate`, `actor` appended last. Read API: `UsageCall` fields, `CallQuery::withFeatures()` / `withActor()` (`LogicException` while unmapped). |
 
 ## Non-goals

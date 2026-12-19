@@ -49,6 +49,8 @@ final readonly class HttpLogPersonalDataExporter implements HttpLogPersonalDataE
         $total   = 0;
         $newest  = [];
         $windows = [];
+        // ZND-L1: an actor tags rows a person caused, possibly from someone else's address: no IP data in its export
+        $actor = $subject->isActor();
         foreach ($this->exactRows($subject) as $row) {
             ++$total;
             // Sort key: creation time, then id (both zero-padded, so a string sort is chronological).
@@ -57,7 +59,7 @@ final readonly class HttpLogPersonalDataExporter implements HttpLogPersonalDataE
                 krsort($newest);
                 $newest = array_slice($newest, 0, $limit, true);
             }
-            $windows = $this->widen($windows, $row);
+            $windows = $actor ? $windows : $this->widen($windows, $row);
         }
         krsort($newest);
         $newest = array_slice($newest, 0, $limit, true);
@@ -73,7 +75,7 @@ final readonly class HttpLogPersonalDataExporter implements HttpLogPersonalDataE
             'limit'             => $limit,
             'truncated'         => $total > count($newest),
             'client_ip_windows' => $windowRows,
-            'entries'           => $this->entries($newest),
+            'entries'           => $this->entries($newest, $subject),
         ];
     }
 
@@ -164,10 +166,12 @@ final readonly class HttpLogPersonalDataExporter implements HttpLogPersonalDataE
      * Export columns of the selected entries, in the order of `$newest` (newest first).
      *
      * @param array<string, int> $newest sort key => id
+     * @param HttpLogPersonalDataSubject $subject the actor is exported only to its own subject, and an actor export holds
+     *                                            no client IP (ZND-L1)
      *
      * @return list<array{created_at: string, method: string, scheme: string|null, host: string|null, path: string, route_name: string|null, status_code: int|null, duration_ms: float|null, client_ip: string|null, channel: string|null, feature?: string|null, path_template?: string|null, actor?: string|null}>
      */
-    private function entries(array $newest): array
+    private function entries(array $newest, HttpLogPersonalDataSubject $subject): array
     {
         $usage  = $this->repository->hasUsageColumns();
         $byId   = [];
@@ -177,8 +181,8 @@ final readonly class HttpLogPersonalDataExporter implements HttpLogPersonalDataE
         }
         $rowKeys = $this->repository->hasRowKeyColumns();
         if ($rowKeys) {
-            // 1.30: the row keys of a usage row (the actor is the subject's own id)
-            $select = [...$select, 'e.feature AS feature', 'e.pathTemplate AS path_template', 'e.actor AS actor'];
+            // 1.30: the row keys of a usage row; the actor column is never read (an actor export echoes its own value)
+            $select = [...$select, 'e.feature AS feature', 'e.pathTemplate AS path_template'];
         }
         foreach (array_chunk($newest, self::READ_CHUNK) as $ids) {
             /** @var list<array<string, mixed>> $rows */
@@ -206,13 +210,12 @@ final readonly class HttpLogPersonalDataExporter implements HttpLogPersonalDataE
                     'route_name'  => $this->stringOrNull($row['route_name']),
                     'status_code' => is_numeric($row['status_code']) ? (int) $row['status_code'] : null,
                     'duration_ms' => is_numeric($row['duration_ms']) ? (float) $row['duration_ms'] : null,
-                    'client_ip'   => $this->stringOrNull($row['client_ip']),
+                    'client_ip'   => $subject->isActor() ? null : $this->stringOrNull($row['client_ip']),
                     'channel'     => $this->stringOrNull($row['channel'] ?? null),
                 ] + ($rowKeys ? [
                     'feature'       => $this->stringOrNull($row['feature'] ?? null),
                     'path_template' => $this->stringOrNull($row['path_template'] ?? null),
-                    'actor'         => $this->stringOrNull($row['actor'] ?? null),
-                ] : []);
+                ] : []) + ($subject->isActor() ? ['actor' => $subject->value] : []);
             }
         }
 

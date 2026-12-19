@@ -615,7 +615,9 @@ channels; never web or mailer rows). Nothing changes while `columns` is `false`.
 | `columns` | `false` | Maps and fills the nullable `feature` (`VARCHAR(64)`), `path_template` (`VARCHAR(255)`) and `actor` (`VARCHAR(64)`) columns (indexes `idx_http_log_feature`, `idx_http_log_actor`): **migration needed**, see [UPGRADING](UPGRADING.md#feature-path_template-and-actor-columns-opt-in). Only while a usage channel (outbound, mailer or a named channel) is enabled. Adds the `feature` / `actor` filters, entry fields, export columns and `CallQuery::withFeatures()` / `withActor()`. Literal boolean (no `%env()%`). |
 
 The actor is stored only by a channel that opts in: [`outbound.actor`](#outbound) and
-[`channels.<name>.actor`](#channels). Either without `columns: true` (and an enabled usage channel) fails the build.
+[`channels.<name>.actor`](#channels). Either without `columns: true` (and an enabled usage channel) fails the build. The
+actor must be a user id unique across tenants (erasure and export match it globally); a host eraser aliased to
+`HttpLogPersonalDataEraserInterface` must also implement `HttpLogActorEraserInterface` while an actor option is on.
 
 ```yaml
 nowo_http_log:

@@ -2,9 +2,9 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/http-log-bundle`  
-**Last audited**: 2026-12-19 (156/156: 1.30 row keys ([spec 006](../006-row-keys/spec.md)) mapped); 2026-12-17 (re-verified against `git ls-files src`: 152/152; 1.28 runtime settings and the 1.29 export store port mapped); 2026-11-28 (re-verified file by file against `git ls-files src`: 145/145; 1.26 units: outbound `error_code` (listener, extractor, spec); 1.27 units: correlation ids ([spec 005](../005-correlation-ids/spec.md)))
+**Last audited**: 2026-12-19 (157/157: 1.30 row keys ([spec 006](../006-row-keys/spec.md)) mapped); 2026-12-17 (re-verified against `git ls-files src`: 152/152; 1.28 runtime settings and the 1.29 export store port mapped); 2026-11-28 (re-verified file by file against `git ls-files src`: 145/145; 1.26 units: outbound `error_code` (listener, extractor, spec); 1.27 units: correlation ids ([spec 005](../005-correlation-ids/spec.md)))
 
-Maps **100%** of production files under `src/` (156 units; audit: `git ls-files src | wc -l` → 156). Test and demo trees are out of Packagist scope unless promoted in the spec.
+Maps **100%** of production files under `src/` (157 units; audit: `git ls-files src | wc -l` → 157). Test and demo trees are out of Packagist scope unless promoted in the spec.
 
 ## Bundle entry
 
@@ -181,6 +181,7 @@ Maps **100%** of production files under `src/` (156 units; audit: `git ls-files 
 | `Context/HttpLogRowKeys.php` | Guarded feature / path template / actor value object, merged key by key | FR-ROWK-002, FR-ROWK-003 |
 | `Context/HttpLogRowKeysContextInterface.php` | `runWithRowKeys()` scope port (alias of `HttpLogContext`) | FR-ROWK-003 |
 | `Privacy/HttpLogActorEraserInterface.php` | `countByActor()` / `deleteByActor()` port of the default eraser | FR-ROWK-005 |
+| `DependencyInjection/Compiler/ActorEraserPass.php` | Fails the build when a host eraser lacks the actor port while a channel stores the actor | FR-ROWK-005 |
 
 ## Tenant context & Messenger propagation
 
@@ -317,7 +318,7 @@ Maps **100%** of production files under `src/` (156 units; audit: `git ls-files 
 | Mailer capture | 2 |
 | Named inbound channels | 15 |
 | Correlation ids | 1 |
-| Row keys | 3 |
+| Row keys | 4 |
 | Tenant context & Messenger propagation | 5 |
 | Usage capture & buffering | 9 |
 | Usage read API | 8 |
@@ -327,4 +328,4 @@ Maps **100%** of production files under `src/` (156 units; audit: `git ls-files 
 | Admin list, export storage & access | 6 |
 | Concurrency | 4 |
 | Runtime settings (1.28) | 6 |
-| **Total** | **156** |
+| **Total** | **157** |

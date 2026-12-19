@@ -40,6 +40,15 @@ final class HttpLogRowKeysTest extends TestCase
         yield 'unicode' => ['tâches', null];
         yield 'empty' => ['', null];
         yield 'not a string' => [42, null];
+        // ZND-L3: credential shapes (built at runtime: no secret-shaped literal in the repository)
+        yield 'JWT' => ['eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.sig', null];
+        yield 'Stripe key' => ['sk_live_' . str_repeat('x', 24), null];
+        yield 'key prefix after a dot' => ['tasks.ghp_' . str_repeat('a', 20), null];
+        yield 'long hex' => ['h' . str_repeat('0f', 8), null];
+        yield 'long digits' => ['t' . str_repeat('1', 10), null];
+        yield 'random mixed case' => ['AbCdEfGhIjKlMnOp', null];
+        yield 'random letters and digits' => ['a1b2c3d4efghijkl', null];
+        yield 'camelCase word' => ['tasks.syncOrganizationMembers', 'tasks.syncOrganizationMembers'];
     }
 
     #[Test]
@@ -73,6 +82,10 @@ final class HttpLogRowKeysTest extends TestCase
         yield 'too long' => ['/' . str_repeat('abcdefghijklmnopqrstuvwxyzabcdef/', 8), null];
         yield 'empty' => ['', null];
         yield 'not a string' => [['/boards'], null];
+        // ZND-L3
+        yield 'base62 share token' => ['/share/AbCdEfGhIjKlMnOpQrStUv', null];
+        yield 'key prefix segment' => ['/hooks/sk_live_' . str_repeat('x', 20), null];
+        yield 'camelCase segment' => ['/api/organizationMemberships/{id}', '/api/organizationMemberships/{id}'];
     }
 
     #[Test]
@@ -99,6 +112,10 @@ final class HttpLogRowKeysTest extends TestCase
         yield 'newline' => ["42\n", null];
         yield 'empty' => ['', null];
         yield 'float' => [4.2, null];
+        // ZND-L3: key prefixes are rejected; ULIDs and other random ids are ids
+        yield 'GitHub token' => ['ghp_' . str_repeat('A1', 18), null];
+        yield 'JWT' => ['eyJhbGciOiJIUzI1NiJ9', null];
+        yield 'ULID' => ['01ARZ3NDEKTSV4RRFFQ69G5FAV', '01ARZ3NDEKTSV4RRFFQ69G5FAV'];
         yield 'stringable' => [new class implements Stringable {
             public function __toString(): string
             {
