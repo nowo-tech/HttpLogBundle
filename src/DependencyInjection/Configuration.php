@@ -417,6 +417,10 @@ final class Configuration implements ConfigurationInterface
                             ->info('Copy the tenant / project in scope into the HttpLogContextStamp on dispatch.')
                             ->defaultTrue()
                         ->end()
+                        ->booleanNode('propagate_row_keys')
+                            ->info('1.31: copy the feature / path_template in scope (and the actor, only with outbound.actor: true) into an HttpLogRowKeysStamp on dispatch and restore them around the handler. Needs row_keys.columns: true. The actor is personal data at rest in the transport until the message is handled. Literal boolean.')
+                            ->defaultFalse()
+                        ->end()
                     ->end()
                 ->end()
                 ->arrayNode('conflict_response')
@@ -822,7 +826,7 @@ final class Configuration implements ConfigurationInterface
     }
 
     /**
-     * 1.27 (Beacon spec 235): correlation ids from the host's `Nowo\CorrelationContract\CorrelationIdProviderInterface`
+     * 1.27 (spec 235): correlation ids from the host's `Nowo\CorrelationContract\CorrelationIdProviderInterface`
      * and the trusted upstream id.
      */
     private function correlationNode(): ArrayNodeDefinition
@@ -861,7 +865,7 @@ final class Configuration implements ConfigurationInterface
     }
 
     /**
-     * 1.30 (Beacon spec 223 HL-2): optional `feature`, `path_template` and `actor` keys on the usage rows (outbound and
+     * 1.30 (HL-2): optional `feature`, `path_template` and `actor` keys on the usage rows (outbound and
      * named inbound channels).
      */
     private function rowKeysNode(): ArrayNodeDefinition

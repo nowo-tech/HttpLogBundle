@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Nowo\HttpLogBundle\Context;
 
 /**
- * 1.30 (Beacon spec 223 HL-2): scopes {@see HttpLogRowKeys} (feature, path template, actor) over the outbound calls made
+ * 1.30 (HL-2): scopes {@see HttpLogRowKeys} (feature, path template, actor) over the outbound calls made
  * inside a callable, as a port beside {@see HttpLogContextInterface} (unchanged, so its implementations keep working).
  * The service `Nowo\HttpLogBundle\Context\HttpLogRowKeysContextInterface` is a public alias of {@see HttpLogContext}.
  *

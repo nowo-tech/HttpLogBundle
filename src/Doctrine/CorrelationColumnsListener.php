@@ -10,7 +10,7 @@ use Nowo\CorrelationContract\CorrelationId;
 use Nowo\HttpLogBundle\Entity\HttpLogEntry;
 
 /**
- * Maps `correlation_id` and `upstream_id` (1.27, Beacon spec 235) and their indexes. Registered only with
+ * Maps `correlation_id` and `upstream_id` (1.27, spec 235) and their indexes. Registered only with
  * `nowo_http_log.correlation.columns: true`: a host that does not enable it keeps its schema (no migration), like the
  * `error_code` column. Every reader and writer of the columns checks `hasField(self::FIELD)`. Runs before
  * {@see TablePrefixListener}, which then prefixes the index names.

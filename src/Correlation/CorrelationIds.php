@@ -9,6 +9,7 @@ use Nowo\CorrelationContract\CorrelationIdProviderInterface;
 use Nowo\CorrelationContract\Headers;
 use Nowo\HttpLogBundle\DependencyInjection\Configuration;
 use Nowo\HttpLogBundle\EventSubscriber\HttpLogSubscriber;
+use Symfony\Component\HttpFoundation\ParameterBag;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\RequestStack;
 use Throwable;
@@ -17,7 +18,7 @@ use function is_string;
 use function strcasecmp;
 
 /**
- * Correlation ids of HttpLog rows (1.27, Beacon spec 235 FR-002 / FR-005). Stateless (worker safe): every value is read
+ * Correlation ids of HttpLog rows (1.27, spec 235 FR-002 / FR-005). Stateless (worker safe): every value is read
  * from the host's provider, the request stack or the request at call time, never kept.
  *
  * - {@see fromProvider()}: the current id of the host's `CorrelationIdProviderInterface` (null without a provider,
@@ -63,7 +64,7 @@ final readonly class CorrelationIds
     public function requestCorrelationId(): ?string
     {
         $attributes = $this->requestStack?->getMainRequest()?->attributes;
-        if ($attributes === null) {
+        if (!$attributes instanceof ParameterBag) {
             return null;
         }
 

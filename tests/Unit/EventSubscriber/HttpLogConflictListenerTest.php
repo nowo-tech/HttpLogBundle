@@ -34,7 +34,7 @@ use Throwable;
 #[CoversClass(HttpLogConflictListener::class)]
 final class HttpLogConflictListenerTest extends TestCase
 {
-    private const ADMIN = 'Nowo\\HttpLogBundle\\Controller\\HttpLogAdminController::purge';
+    private const ADMIN = HttpLogAdminController::class . '::purge';
 
     /**
      * @return iterable<string, array{0: Throwable}>
@@ -139,7 +139,7 @@ final class HttpLogConflictListenerTest extends TestCase
     public static function adminRoutes(): iterable
     {
         yield 'purge' => [self::ADMIN];
-        yield 'delete' => ['Nowo\\HttpLogBundle\\Controller\\HttpLogAdminController::delete'];
+        yield 'delete' => [HttpLogAdminController::class . '::delete'];
         yield 'service id without method' => [HttpLogAdminController::class];
     }
 

@@ -163,6 +163,7 @@ nowo_http_log:
     messenger:                            # Context propagation, see "messenger"
         middleware: true                  # Registers nowo_http_log.messenger.context_middleware
         propagate_tenant: true
+        propagate_row_keys: false         # 1.31: feature / path_template (and actor with outbound.actor) across the transport
     conflict_response:                    # 1.22: lock conflicts on the admin routes, see "conflict_response"
         status: null                      # 409 (default) or 503; null: transaction-doctrine's, else 409
         retry_after: null                 # seconds for CONFLICT_001; null: transaction-doctrine's, else 1
@@ -570,7 +571,7 @@ nowo_http_log:
 
 ## correlation
 
-1.27 (Beacon spec 235), [nowo-tech/correlation-contract](https://github.com/nowo-tech/correlation-contract). Nothing
+1.27 (spec 235), [nowo-tech/correlation-contract](https://github.com/nowo-tech/correlation-contract). Nothing
 changes for a host that registers no `Nowo\CorrelationContract\CorrelationIdProviderInterface` service and keeps
 `columns: false`.
 
@@ -606,7 +607,7 @@ provider set its id before HttpLog's `kernel.request` listener (priority above 1
 
 ## row_keys
 
-1.30 (Beacon spec 223 HL-2). Optional keys a host gives the **usage rows** (outbound calls and named inbound
+1.30 (HL-2). Optional keys a host gives the **usage rows** (outbound calls and named inbound
 channels; never web or mailer rows). Nothing changes while `columns` is `false`. See
 [USAGE](USAGE.md#feature-path-template-and-actor-130).
 
@@ -640,6 +641,7 @@ nowo_http_log:
 | --- | --- | --- |
 | `middleware` | `true` | Registers the private service `nowo_http_log.messenger.context_middleware`. Add it to the buses whose handlers make outbound calls or send mail; unused, it is removed from the container. |
 | `propagate_tenant` | `true` | On dispatch, copies the tenant / project of the current `HttpLogContext` frame into the `HttpLogContextStamp`. |
+| `propagate_row_keys` | `false` | 1.31. On the first dispatch, copies the `feature` and `path_template` of the current frame (and its `actor`, only with `outbound.actor: true`) into an `HttpLogRowKeysStamp`, and restores them (re-validated) around the handler. Needs `row_keys.columns: true`; literal boolean (no `%env()%`). The actor is personal data at rest in the transport until the message is handled: see [USAGE](USAGE.md#feature-path-template-and-actor-130). |
 
 ```yaml
 framework:
@@ -895,6 +897,7 @@ secret and makes no outbound request.
 | `row_keys.columns` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `messenger.middleware` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `messenger.propagate_tenant` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `messenger.propagate_row_keys` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `conflict_response.status` | int | - | no | yes | security control (it decides who is signed in, locked out or kept, who may see data, or deletes data) |
 | `conflict_response.retry_after` | int | - | no | yes | resource limit / timeout / throttle |
 | `conflict_response.commit_tracking` | enum | `off` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
