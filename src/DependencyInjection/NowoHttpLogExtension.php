@@ -10,12 +10,14 @@ use Nowo\CorrelationContract\CorrelationIdProviderInterface;
 use Nowo\HttpLogBundle\Command\RollupBackfillCommand;
 use Nowo\HttpLogBundle\Context\HttpLogContext;
 use Nowo\HttpLogBundle\Context\HttpLogContextInterface;
+use Nowo\HttpLogBundle\Context\HttpLogRowKeysContextInterface;
 use Nowo\HttpLogBundle\Controller\HttpLogAdminController;
 use Nowo\HttpLogBundle\Correlation\CorrelationIds;
 use Nowo\HttpLogBundle\DependencyInjection\Compiler\HttpLogCommitTrackingPass;
 use Nowo\HttpLogBundle\Doctrine\CorrelationColumnsListener;
 use Nowo\HttpLogBundle\Doctrine\ErrorCodeColumnListener;
 use Nowo\HttpLogBundle\Doctrine\PathPrefixColumnListener;
+use Nowo\HttpLogBundle\Doctrine\RowKeysColumnsListener;
 use Nowo\HttpLogBundle\Doctrine\TablePrefixListener;
 use Nowo\HttpLogBundle\Doctrine\UsageColumnsListener;
 use Nowo\HttpLogBundle\EventSubscriber\HttpLogConflictListener;
@@ -39,6 +41,7 @@ use Nowo\HttpLogBundle\Privacy\HttpLogErasedSubjects;
 use Nowo\HttpLogBundle\Privacy\HttpLogPersonalDataSubjectResolverInterface;
 use Nowo\HttpLogBundle\Privacy\HttpLogUsageEraser;
 use Nowo\HttpLogBundle\Privacy\HttpLogUsageEraserInterface;
+use Nowo\HttpLogBundle\Privacy\UserIdentifierSubjectResolver;
 use Nowo\HttpLogBundle\Privacy\UserKit\HttpLogUserKitExportProvider;
 use Nowo\HttpLogBundle\Privacy\UserKit\HttpLogUserKitPersonalDataEraser;
 use Nowo\HttpLogBundle\Repository\HttpLogEntryRepository;
@@ -128,6 +131,9 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
 
     /** 1.24: container parameter holding `doctrine.entity_manager` (string, or null for whichever manager maps it). */
     public const ENTITY_MANAGER_PARAMETER = 'nowo_http_log.doctrine.entity_manager';
+
+    /** 1.30: what maps or stores the actor (`row_keys.columns` and the `*.actor` options that are on); set while mapped. */
+    public const ACTOR_CHANNELS_PARAMETER = 'nowo_http_log.row_keys.actor_channels';
 
     /**
      * Feature block => [class or trait that must exist, Composer package that provides it].
@@ -573,6 +579,56 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
     }
 
     /**
+     * 1.30 (Beacon spec 223 HL-2): `row_keys.columns` maps `feature`, `path_template` and `actor` on the usage rows (no
+     * migration while it is off). The actor is personal data: a channel stores it only with `actor: true`, which needs
+     * the columns; the default GDPR subject resolver then also yields the user's id.
+     *
+     * @param array<string, mixed> $config processed configuration
+     *
+     * @return bool the row-key columns are mapped
+     */
+    private function registerRowKeys(ContainerBuilder $container, array $config, bool $usageColumns): bool
+    {
+        /** @var array{columns: mixed} $rowKeys */
+        $rowKeys = $config['row_keys'];
+        if (!is_bool($rowKeys['columns'])) {
+            throw new InvalidConfigurationException('nowo_http_log.row_keys.columns must be a literal boolean: it decides the Doctrine mapping at compile time (no %env()%).');
+        }
+        $columns = $rowKeys['columns'] && $usageColumns;
+
+        /** @var array<string, array{actor: bool}> $named */
+        $named  = $config['channels'];
+        $actors = [];
+        if ($config['outbound']['actor'] === true) {
+            $actors[] = 'outbound.actor';
+        }
+        foreach ($named as $name => $channel) {
+            if ($channel['actor']) {
+                $actors[] = 'channels.' . $name . '.actor';
+            }
+        }
+        if ($actors !== [] && !$columns) {
+            throw new InvalidConfigurationException(sprintf('nowo_http_log.%s needs nowo_http_log.row_keys.columns: true and an enabled usage channel: the actor is stored in the actor column.', implode(', nowo_http_log.', $actors)));
+        }
+
+        if ($columns) {
+            // Before TablePrefixListener (priority 0), which then prefixes the index names too.
+            $container->setDefinition(RowKeysColumnsListener::class, (new Definition(RowKeysColumnsListener::class))
+                ->addTag('doctrine.event_listener', ['event' => 'loadClassMetadata', 'priority' => 100]));
+        }
+        // ZND-L2: actor rows stay erasable and exportable after a channel's actor option is switched off
+        if ($columns && $container->hasDefinition(UserIdentifierSubjectResolver::class)) {
+            $container->getDefinition(UserIdentifierSubjectResolver::class)->setArgument('$actorSubjects', true);
+        }
+        if ($columns) {
+            // ZND-v-L1: checked by ActorEraserPass whenever actor subjects can be erased (the resolver adds them)
+            $container->setParameter(self::ACTOR_CHANNELS_PARAMETER, ['row_keys.columns', ...$actors]);
+        }
+
+        return $columns;
+    }
+
+    /**
      * 1.22 (REQ-RUNTIME-003 rule 6): 409 (or 503) + CONFLICT_001 / CONFLICT_002 instead of a 500 for lock conflicts on
      * the bundle's admin routes. Unset options follow transaction-doctrine's policy service when its bundle is
      * registered. Nothing is registered without the web UI (the bundle then has no route).
@@ -745,6 +801,8 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
             ->setPublic(true)
             ->addTag('kernel.reset', ['method' => 'reset']));
         $container->setAlias(HttpLogContextInterface::class, HttpLogContext::class)->setPublic(true);
+        $container->setAlias(HttpLogRowKeysContextInterface::class, HttpLogContext::class)->setPublic(true);
+        $actor = $this->registerRowKeys($container, $config, $usageColumns);
 
         if ($messenger['middleware']) {
             $container->setDefinition(self::CONTEXT_MIDDLEWARE, (new Definition(HttpLogContextMiddleware::class))
@@ -836,7 +894,8 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
                     $config['outbound']['default_path_depth'],
                     $config['outbound']['path_words'],
                     $config['outbound']['exclude_hosts'],
-                    ...($rollupEnabled ? [true] : []),
+                    $rollupEnabled,
+                    $actor && $config['outbound']['actor'],
                 ]));
             $container->setDefinition(OutboundClientFactory::class, (new Definition(OutboundClientFactory::class))
                 ->setArguments([

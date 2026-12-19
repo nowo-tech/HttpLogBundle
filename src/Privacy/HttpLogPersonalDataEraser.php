@@ -17,7 +17,7 @@ use function str_contains;
 /**
  * Default {@see HttpLogPersonalDataEraserInterface}: DQL through the entity, so the configured table name always applies.
  */
-final readonly class HttpLogPersonalDataEraser implements HttpLogPersonalDataEraserInterface
+final readonly class HttpLogPersonalDataEraser implements HttpLogPersonalDataEraserInterface, HttpLogActorEraserInterface
 {
     /**
      * @param HttpLogEntryRepository $repository Entry repository
@@ -51,8 +51,25 @@ final readonly class HttpLogPersonalDataEraser implements HttpLogPersonalDataEra
         return $this->delete('clientIp', $clientIp);
     }
 
+    public function countByActor(string $actor): int
+    {
+        $this->checked('actor', $actor);
+
+        return $this->repository->hasRowKeyColumns() ? $this->count('actor', $actor) : 0;
+    }
+
+    public function deleteByActor(string $actor): int
+    {
+        $this->checked('actor', $actor);
+        if (!$this->repository->hasRowKeyColumns()) {
+            return 0;
+        }
+
+        return $this->delete('actor', $actor);
+    }
+
     /**
-     * @param 'clientIp'|'userIdentifier' $field Entity field holding the identifier
+     * @param 'actor'|'clientIp'|'userIdentifier' $field Entity field holding the identifier
      */
     private function count(string $field, string $value): int
     {
@@ -65,7 +82,7 @@ final readonly class HttpLogPersonalDataEraser implements HttpLogPersonalDataEra
     }
 
     /**
-     * @param 'clientIp'|'userIdentifier' $field Entity field holding the identifier
+     * @param 'actor'|'clientIp'|'userIdentifier' $field Entity field holding the identifier
      */
     private function delete(string $field, string $value): int
     {
@@ -85,7 +102,7 @@ final readonly class HttpLogPersonalDataEraser implements HttpLogPersonalDataEra
      * `ANA` / `Ana` / `ána` for `ana`, or `ß` for `ss`, so every candidate is compared with `===` in PHP and only exact
      * matches are counted or deleted. The keyset cursor advances over every candidate, matching or not.
      *
-     * @param 'clientIp'|'userIdentifier' $field Entity field holding the identifier
+     * @param 'actor'|'clientIp'|'userIdentifier' $field Entity field holding the identifier
      *
      * @return Generator<int, non-empty-list<int>>
      */
@@ -130,7 +147,7 @@ final readonly class HttpLogPersonalDataEraser implements HttpLogPersonalDataEra
      * itself at `kernel.terminate`, buffered outbound and mailer captures) are dropped. A value the columns cannot hold
      * was never logged.
      *
-     * @param 'clientIp'|'userIdentifier' $field
+     * @param 'actor'|'clientIp'|'userIdentifier' $field
      */
     private function remember(string $field, string $value): void
     {
@@ -139,7 +156,11 @@ final readonly class HttpLogPersonalDataEraser implements HttpLogPersonalDataEra
         }
 
         try {
-            $this->erased->remember($field === 'clientIp' ? HttpLogPersonalDataSubject::fromClientIp($value) : HttpLogPersonalDataSubject::fromUserIdentifier($value));
+            $this->erased->remember(match ($field) {
+                'clientIp' => HttpLogPersonalDataSubject::fromClientIp($value),
+                'actor'    => HttpLogPersonalDataSubject::fromActor($value),
+                default    => HttpLogPersonalDataSubject::fromUserIdentifier($value),
+            });
         } catch (InvalidArgumentException) {
             // longer than the column: never stored
         }

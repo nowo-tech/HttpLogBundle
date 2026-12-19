@@ -34,6 +34,9 @@ final class HttpLogExportType extends AbstractHttpLogActionType
         // 1.27 correlation filters (ignored by the repository while correlation.columns is off).
         'correlationId',
         'upstreamId',
+        // 1.30 row-key filters (ignored by the repository while row_keys.columns is off).
+        'feature',
+        'actor',
     ];
 
     /**

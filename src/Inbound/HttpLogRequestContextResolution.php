@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\HttpLogBundle\Inbound;
 
+use Closure;
 use Nowo\HttpLogBundle\Usage\UsageFieldGuard;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -345,22 +346,31 @@ final readonly class HttpLogRequestContextResolution
         // tenant, project and kind name the account, not a credential: checked against the request's credential only
         $credentialOnly = ['credential' => $secrets['credential'], 'redacted' => []];
 
+        $token = static fn (int $maxLength): Closure => static fn (string $value): ?string => UsageFieldGuard::token($value, $maxLength);
+
         return new HttpLogRequestContext(
-            $this->clean($context->credentialKind, 32, $credentialOnly, 'credential_kind', $resolver),
-            $this->clean($context->credentialId, 64, $secrets, 'credential_id', $resolver),
-            $this->clean($context->tenantKey, 64, $credentialOnly, 'tenant_key', $resolver),
-            $this->clean($context->projectKey, 64, $credentialOnly, 'project_key', $resolver),
+            $this->clean($context->credentialKind, $token(32), $credentialOnly, 'credential_kind', $resolver),
+            $this->clean($context->credentialId, $token(64), $secrets, 'credential_id', $resolver),
+            $this->clean($context->tenantKey, $token(64), $credentialOnly, 'tenant_key', $resolver),
+            $this->clean($context->projectKey, $token(64), $credentialOnly, 'project_key', $resolver),
+            // 1.30 row keys: the actor is checked like the credential id (every redacted value)
+            $this->clean($context->feature, UsageFieldGuard::feature(...), $credentialOnly, 'feature', $resolver),
+            $this->clean($context->pathTemplate, UsageFieldGuard::pathTemplate(...), $credentialOnly, 'path_template', $resolver),
+            $this->clean($context->actor, UsageFieldGuard::actor(...), $secrets, 'actor', $resolver),
         );
     }
 
-    /** @param array{credential: list<string>, redacted: list<string>} $secrets */
-    private function clean(?string $value, int $maxLength, array $secrets, string $field, string $resolver): ?string
+    /**
+     * @param Closure(string): ?string $rule the column's charset and length rule
+     * @param array{credential: list<string>, redacted: list<string>} $secrets
+     */
+    private function clean(?string $value, Closure $rule, array $secrets, string $field, string $resolver): ?string
     {
         if ($value === null) {
             return null;
         }
 
-        $reason = UsageFieldGuard::token($value, $maxLength) === null ? 'invalid' : ($this->leaks($value, $secrets) ? 'credential' : null);
+        $reason = $rule($value) === null ? 'invalid' : ($this->leaks($value, $secrets) ? 'credential' : null);
         if ($reason !== null) {
             $this->logger->warning('HTTP log request context value dropped.', ['resolver' => $resolver, 'field' => $field, 'reason' => $reason]);
 

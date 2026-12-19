@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Nowo\HttpLogBundle\Privacy;
 
+use LogicException;
 use Nowo\HttpLogBundle\Export\ExportStoreInterface;
 use Nowo\HttpLogBundle\Repository\HttpLogEntryRepository;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Throwable;
+
+use function sprintf;
 
 /**
  * Default {@see HttpLogPersonalDataErasureInterface}: deletes through {@see HttpLogPersonalDataEraserInterface}, in the
@@ -52,13 +55,25 @@ final readonly class HttpLogPersonalDataErasure implements HttpLogPersonalDataEr
 
     private function delete(HttpLogPersonalDataSubject $subject): int
     {
-        $deleted = $subject->isClientIp()
-            ? $this->eraser->deleteByClientIp($subject->value)
-            : $this->eraser->deleteByUserIdentifier($subject->value);
+        $deleted = match (true) {
+            $subject->isClientIp() => $this->eraser->deleteByClientIp($subject->value),
+            $subject->isActor()    => $this->deleteByActor($subject->value),
+            default                => $this->eraser->deleteByUserIdentifier($subject->value),
+        };
         if ($deleted > 0) {
             $this->exports?->deleteAll();
         }
 
         return $deleted;
+    }
+
+    /** 1.30: an eraser that does not implement {@see HttpLogActorEraserInterface} cannot erase an actor: fail, never skip. */
+    private function deleteByActor(string $actor): int
+    {
+        if (!$this->eraser instanceof HttpLogActorEraserInterface) {
+            throw new LogicException(sprintf('%s does not implement %s: actor subjects cannot be erased.', $this->eraser::class, HttpLogActorEraserInterface::class));
+        }
+
+        return $this->eraser->deleteByActor($actor);
     }
 }

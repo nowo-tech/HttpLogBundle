@@ -28,6 +28,8 @@ services:
             # 1.27 correlation: registered by the extension (provider reference, columns only when enabled).
             - '../../Correlation/'
             - '../../Doctrine/CorrelationColumnsListener.php'
+            # 1.30 row keys: registered by the extension only with row_keys.columns.
+            - '../../Doctrine/RowKeysColumnsListener.php'
             - '../../Doctrine/ExactCollation.php'
             # 1.22 (REQ-RUNTIME-003): a static helper, and the conflict answer registered by the extension with the web UI.
             - '../../Doctrine/LogWriteUnit.php'
@@ -127,6 +129,11 @@ services:
             $retentionConfig: '%nowo_http_log.retention%'
 
     Nowo\HttpLogBundle\Privacy\HttpLogPersonalDataEraserInterface:
+        alias: Nowo\HttpLogBundle\Privacy\HttpLogPersonalDataEraser
+        public: true
+
+    # 1.30: count / delete by actor (user id), beside the eraser above (the same default service).
+    Nowo\HttpLogBundle\Privacy\HttpLogActorEraserInterface:
         alias: Nowo\HttpLogBundle\Privacy\HttpLogPersonalDataEraser
         public: true
 

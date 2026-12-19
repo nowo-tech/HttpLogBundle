@@ -151,6 +151,18 @@ class HttpLogEntry
     /** Id sent by a trusted upstream proxy (X-Request-Id, traceparent trace-id...), never the row's own id. */
     private ?string $upstreamId = null;
 
+    // Row-key columns (1.30): NOT mapped by these attributes. RowKeysColumnsListener maps them only with
+    // `row_keys.columns: true`, so other hosts keep their schema.
+
+    /** @phpstan-ignore property.unusedType (hydrated by Doctrine once RowKeysColumnsListener maps it) */
+    private ?string $feature = null;
+
+    /** @phpstan-ignore property.unusedType (hydrated by Doctrine once RowKeysColumnsListener maps it) */
+    private ?string $pathTemplate = null;
+
+    /** @phpstan-ignore property.unusedType (hydrated by Doctrine once RowKeysColumnsListener maps it) */
+    private ?string $actor = null;
+
     public function __construct()
     {
         $this->createdAt = new DateTimeImmutable();
@@ -540,5 +552,23 @@ class HttpLogEntry
         $this->upstreamId = $upstreamId;
 
         return $this;
+    }
+
+    /** 1.30: the host feature label of a usage row (`tasks.sync`), or null. */
+    public function getFeature(): ?string
+    {
+        return $this->feature;
+    }
+
+    /** 1.30: the host path template of a usage row (`/api/v1/boards/{id}`), or null; the path keeps the bundle's own template. */
+    public function getPathTemplate(): ?string
+    {
+        return $this->pathTemplate;
+    }
+
+    /** 1.30: the id of the user a usage row was made for or by (personal data, opt-in per channel), or null. */
+    public function getActor(): ?string
+    {
+        return $this->actor;
     }
 }

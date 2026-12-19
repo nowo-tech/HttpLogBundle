@@ -24,6 +24,7 @@ How to capture HTTP traffic, use the admin UI, export, purge, and exclude routes
   - [Outbound error code](#outbound-error-code)
   - [Mails](#mails)
   - [Tenant and project context](#tenant-and-project-context)
+  - [Feature, path template and actor (1.30)](#feature-path-template-and-actor-130)
 - [Named inbound channels](#named-inbound-channels)
   - [Credential and tenant resolver](#credential-and-tenant-resolver)
 - [Daily rollup and read API](#daily-rollup-and-read-api)
@@ -331,6 +332,7 @@ the public service `Nowo\HttpLogBundle\Privacy\HttpLogPersonalDataEraserInterfac
 |---|---|
 | `countByUserIdentifier(string $userIdentifier): int` / `deleteByUserIdentifier(...)` | `user_identifier` (exact; `UserInterface::getUserIdentifier()` at request time) |
 | `countByClientIp(string $clientIp): int` / `deleteByClientIp(...)` | `client_ip` (exact) |
+| `countByActor(string $actor): int` / `deleteByActor(...)` | `actor` (exact; 1.30, `HttpLogActorEraserInterface`, 0 while the column is not mapped). See [Personal data: the actor](#personal-data-the-actor). |
 
 Matching is **exact, byte for byte**, whatever the database collation: the SQL `=` only pre-filters (a MySQL utf8mb4
 `*_ci` collation would also return `ANA`, `Ana`, `ána` for `ana`, or `ß` for `ss`) and every candidate is compared with
@@ -366,7 +368,7 @@ are public services, plain PHP (no Doctrine, Symfony or HTTP types in their sign
 
 | Type | Role |
 |---|---|
-| `Privacy\HttpLogPersonalDataSubject` | Whose entries: `fromUserIdentifier(string)` (`user_identifier`, max 255) or `fromClientIp(string)` (`client_ip`, max 45). Value kept exactly as given: no trimming, no case folding, no IP normalisation. Empty, NUL byte or too long throws `InvalidArgumentException`. |
+| `Privacy\HttpLogPersonalDataSubject` | Whose entries: `fromUserIdentifier(string)` (`user_identifier`, max 255) or `fromClientIp(string)` (`client_ip`, max 45) or, 1.30, `fromActor(int\|string)` (`actor`, max 64). Value kept exactly as given: no trimming, no case folding, no IP normalisation. Empty, NUL byte or too long throws `InvalidArgumentException`. |
 | `Privacy\HttpLogPersonalDataErasureInterface` | `erase(HttpLogPersonalDataSubject): HttpLogErasureResult`. |
 | `Privacy\HttpLogErasureResult` | `entries` deleted; `toArray()` (`['entries' => n]`), `total()`. |
 | `Privacy\HttpLogPersonalDataErasedEvent` | `subjectType`, `subjectValue`, `counts` (no entities). |
@@ -532,8 +534,8 @@ For a response with status >= 400 and a JSON body of at most 16 KiB the values a
 value, or an integer (at most 5 per array, with the `prefix`), is kept when it is 1–64 characters of `A-Z a-z 0-9 _ . : -`
 and does not have the shape of an identifier or a credential: a run of 10 or more digits, a run of 16 or more hex
 digits, a run of 20 or more letters and digits that mixes upper case, lower case and digits, an IP address, a value
-with two or more dots (host names, tokens), a UUID, or a well-known secret prefix (`eyJ`, `sk_`, `rk_`, `pk_live`,
-`ghp_`, `gho_`, `xox`, `AKIA`, `AIza`). Any other value (a sentence, an e-mail address, an object, a boolean) is
+with two or more dots (host names, tokens), a UUID, or a well-known secret prefix (`eyJ`, `AIza`, the Slack `xox?-` and `xapp-` families, `AKIA` / `ASIA` followed by 16 upper-case letters or digits, and in any case `sk_`, `rk_`, `pk_live`,
+`pk_test`, `whsec_`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `ghr_`, `github_pat_`, `glpat-`). Any other value (a sentence, an e-mail address, an object, a boolean) is
 stored as `unknown`. Values are joined by `,` (at most 8 values, 128 bytes), so
 `{"error":"invalid_client","error_codes":[7000215]}` is stored as `invalid_client,ERR7000215`. `error_description`,
 `message` and everything else that is not at a configured path have no way to travel in, and the body itself is never
@@ -617,6 +619,77 @@ Background exports (more rows than `export.max_sync_rows`) land in one private s
 export, as in 1.14 (no per-user store). With an access checker that implements `HttpLogChannelAccessCheckerInterface`
 each export remembers the channels it was built for and is listed and downloadable only by users allowed all of
 them; an export made by an unrestricted user is hidden from restricted users.
+
+### Feature, path template and actor (1.30)
+
+Opt-in (`row_keys.columns: true`, [CONFIGURATION](CONFIGURATION.md#row_keys), migration in
+[UPGRADING](UPGRADING.md#feature-path_template-and-actor-columns-opt-in)). Usage rows (outbound calls and named inbound
+channels; never web or mailer rows) can carry three keys the host gives:
+
+| Key | Column | Rule (anything else is dropped, never truncated) |
+|---|---|---|
+| `feature` | `feature` | A label of the host feature that made the call: `^[A-Za-z][A-Za-z0-9_.:-]{0,63}$` (`tasks.sync`, `billing:charge`). Credential shapes are rejected: a known key or JWT prefix at the start or after `-` `_` `.` `:` `/` (`eyJ`, `AIza`, the Slack `xox?-` and `xapp-` families, `AKIA`/`ASIA` + 16 upper-case letters or digits, and in any case `sk_`, `rk_`, `pk_live`, `pk_test`, `whsec_`, `ghp_`, `github_pat_`, `glpat-`…), 10+ digits, 16+ hex characters with a digit, or a run of 16+ letters and digits that looks random (4+ upper- and 4+ lower-case letters with a digit; letters only when at least two lower-case chunks are a single letter or have no vowel, or capitals in runs of 3+ add up to 5+ (8+ counts twice, so a long acronym run such as `getXMLHTTPRequestBody` is dropped); or 4+ digits among letters). Ordinary words and camelCase (`asia.sync`, `ImportBoardsFromClickUp`) pass. A label with a key-prefix chunk after a separator is dropped too (`desk_sk_items`, `export_rk_live`, `bugs_ghs_count`): pick other names. |
+| `path_template` | `path_template` | The host's own template of the path: starts with `/`, at most 255 characters and 16 segments, each a word (letters, `_ . -`, at most two trailing digits: `v1`, `oauth2`) or a `{name}` placeholder. Rejected: numeric ids, UUIDs, hashes, e-mail addresses, encoded characters, query strings, fragments and segments with the credential shapes of `feature`. This is a heuristic guard, not a proof: random-looking path segments of letters only may still pass. Pass route templates, never tokens or the requested path. `path` keeps the bundle's template. |
+| `actor` | `actor` | The id of the user the call was made by or for: a positive integer, or 1 to 64 of `A-Z a-z 0-9 . _ : -` (a UUID, a ULID). E-mail addresses do not fit and values starting like a known key or a JWT are rejected; other random ids are accepted, so pass the user's id, never a credential. Stored **only** on a channel with `actor: true`: see [Personal data: the actor](#personal-data-the-actor). |
+
+Give them per call, per scope, or per named-channel request:
+
+```php
+use Nowo\HttpLogBundle\Context\HttpLogRowKeys;
+use Nowo\HttpLogBundle\Context\HttpLogRowKeysContextInterface;
+
+// one call
+$client->request('GET', 'https://api.example.com/v1/boards/42', ['extra' => ['nowo_http_log' => [
+    'feature'       => 'tasks.sync',
+    'path_template' => '/v1/boards/{id}',
+    'actor'         => $user->getId(),       // only stored with outbound.actor: true
+]]]);
+
+// every call of a unit of work (a handler, a command); nests, popped in finally, emptied by kernel.reset
+$rowKeys->runWithRowKeys(new HttpLogRowKeys('tasks.sync', actor: $user->getId()), fn () => $this->sync->pull($board));
+```
+
+`HttpLogRowKeysContextInterface` is a public alias of `HttpLogContext`: a scope keeps the current tenant, project and
+correlation id, and the per-call option wins over the scope key by key. A named channel takes the keys its
+[resolver](#credential-and-tenant-resolver) returns (`new HttpLogRequestContext(..., feature: 'tasks.sync',
+pathTemplate: '/api/v1/boards/{id}', actor: (string) $user->getId())`); its feature and actor also apply to the outbound
+calls of the request (the request's path template does not). The resolver's values pass the same guard as the
+credential id: a value equal to, containing or prefixing a credential of the request is dropped with a warning that
+never holds it. Keys do not cross a Messenger transport: wrap the handler in `runWithRowKeys()`. A count-only rollup
+event never carries the actor.
+
+Once mapped: `UsageCall::$feature` / `$pathTemplate` / `$actor`, `CallQuery::withFeatures('tasks.sync')` and
+`withActor(42)` (byte-exact, inside the query's tenant scope), exact `feature` / `actor` filters in the admin list, the
+three keys on the entry page and as the last export columns.
+
+#### Personal data: the actor
+
+The `actor` column holds a user id, i.e. **personal data** (GDPR art. 4(1)) linking a person to the calls of their
+work. It is off by default and stored only by a channel that opts in (`outbound.actor`, `channels.<name>.actor`);
+`channels.<name>.user: false` keeps meaning "no user identifier", and the actor stays off unless enabled too.
+
+- **What is stored**: the id the host gives (or that its resolver returns), nothing derived from it, on per-call rows of
+  the opted-in channels. Never in the rollup buckets.
+- **Unique across tenants**: erasure and export match the actor value on every row, whatever the tenant. Use an id that
+  names one person in the whole installation (a global row id or a UUID), never a per-tenant number, or one person's
+  erasure would delete another tenant's user's rows.
+- **Lawful basis**: the host is the controller. Document why it stores it (typically legitimate interest in per-user
+  usage and abuse analysis, or the performance of a contract for usage billing), in its records of processing and in
+  the privacy notice, and keep the channel's `retention_days` as short as that purpose allows.
+- **Erasure**: `HttpLogPersonalDataSubject::fromActor($id)` with `HttpLogPersonalDataErasureInterface::erase()`, or
+  `HttpLogActorEraserInterface::countByActor()` / `deleteByActor()` (public, implemented by the default eraser): exact
+  match, keyset batches, the same transaction and event rules as the other subjects, and captures of the same request
+  with the erased actor are dropped. With the UserKit bridge, the default subject resolver adds the user's `getId()`
+  while the row-key columns are mapped (also after the `actor` options are switched off, so earlier rows stay
+  erasable); a custom resolver must return `fromActor()` itself. A host eraser aliased to
+  `HttpLogPersonalDataEraserInterface` (or a decorator of it) must also implement `HttpLogActorEraserInterface` while
+  the row-key columns are mapped, even with every `actor` option off: the build fails otherwise.
+- **Export**: `HttpLogPersonalDataExporterInterface::export(HttpLogPersonalDataSubject::fromActor($id))` returns the
+  rows of that actor, each with its own `actor`, `feature` and `path_template`, and **without client IP** (`client_ip`
+  is null, no `client_ip_windows`): the actor tags calls a person caused, which another person's address may have made.
+  Exports by user identifier or client IP carry `feature` and `path_template` but never an `actor`, so an export by a
+  shared IP does not reveal other people's ids.
+- **Retention**: rows with an actor are purged by their channel's `retention_days` like every row.
 
 ## Named inbound channels
 

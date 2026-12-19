@@ -216,6 +216,7 @@ final class UsageExtensionTest extends TestCase
             'default_path_depth'  => 2,
             'path_words'          => [],
             'exclude_hosts'       => [],
+            'actor'               => false,
             'decoration_priority' => -1024,
             'providers'           => [],
         ], $config['outbound']);

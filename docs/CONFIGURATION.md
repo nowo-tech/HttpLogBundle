@@ -22,6 +22,7 @@ All options live under the root key `nowo_http_log` (alias `nowo_http_log`).
 - [mailer](#mailer)
 - [rollup](#rollup)
 - [correlation](#correlation)
+- [row_keys](#row_keys)
 - [messenger](#messenger)
 - [conflict_response](#conflict_response)
 - [Messenger retry and failure transport](#messenger-retry-and-failure-transport)
@@ -140,6 +141,7 @@ nowo_http_log:
         default_path_depth: 2
         path_words: []                    # extra path words kept verbatim
         exclude_hosts: []                 # never captured (transport / database hosts)
+        actor: false                      # 1.30: store the actor (user id) of a call (personal data, needs row_keys.columns)
         decoration_priority: -1024        # outermost
         providers: {}
     mailer:                               # Mailer capture (off by default), see "mailer"
@@ -156,6 +158,8 @@ nowo_http_log:
         use_provider: true                # correlation id from the host's CorrelationIdProviderInterface service, if any
         columns: false                    # correlation_id + upstream_id columns (migration)
         upstream_headers: [X-Request-Id, X-Correlation-Id, traceparent]   # trusted proxies only
+    row_keys:                             # 1.30: feature / path_template / actor on usage rows, see "row_keys"
+        columns: false                    # feature + path_template + actor columns (migration)
     messenger:                            # Context propagation, see "messenger"
         middleware: true                  # Registers nowo_http_log.messenger.context_middleware
         propagate_tenant: true
@@ -414,6 +418,7 @@ usage columns: deploy the migration of [UPGRADING](UPGRADING.md#to-1150) first.
 | `client_ip` | `truncated` | `full`, `truncated` (IPv4 /24, IPv6 /48) or `none` (Q-O8). |
 | `user` | `true` | Store the user identifier (only when a firewall with security enabled handled the request; dropped when it equals a credential of the request). |
 | `rollup` | `true` | Counted by the daily [rollup](#rollup) while it is enabled. |
+| `actor` | `false` | 1.30: store the actor (the user id the request-context resolver returns) in the `actor` column. **Personal data, opt-in**; needs [`row_keys.columns`](#row_keys). |
 
 Channel names match `^[a-z][a-z0-9_]{0,15}$` and cannot be `web`, `outbound`, `mailer`, `rollup` or `ledger`.
 
@@ -455,6 +460,7 @@ migration of [UPGRADING](UPGRADING.md#to-1150) first. `enabled` must be a litera
 | `default_path_depth` | `2` | Path segments kept (0–16) when no provider template matches; the rest becomes `/{…}`. |
 | `path_words` | `[]` | Extra path segments kept verbatim on every host, besides versions (`v2`) and the built-in REST words (`OutboundUrlTemplater::DEFAULT_PATH_WORDS`); any other word-like segment is stored as `{seg}`. |
 | `exclude_hosts` | `[]` | Hosts never captured: exact, or one leading `*.` label. List the host of a Messenger transport or database whose client is decorated (a transport that polls through a decorated client would otherwise log every poll), and hosts whose name is itself a secret. |
+| `actor` | `false` | 1.30: store the actor (user id) of a call (`extra.nowo_http_log.actor`, or the scope of `HttpLogRowKeysContextInterface` / a named channel's request) in the `actor` column. **Personal data, opt-in**; needs [`row_keys.columns`](#row_keys). |
 | `decoration_priority` | `-1024` | Keeps the logger outermost: outside `RetryableHttpClient` (one row per logical call, `retry_count` from the response) and outside tracing decorators. |
 | `providers.<key>.clients` | `[]` | Scoped client service ids of the provider (matched before hosts). |
 | `providers.<key>.hosts` | `[]` | Exact hosts, or one leading wildcard label (`*.amazonaws.com`), optional port; no scheme or path. A provider needs `clients` or `hosts`. |
@@ -597,6 +603,36 @@ What lands where:
 `request_id` stays the unique dedupe key of every row and is never taken from the provider, so a provider id shared by
 several requests never collapses rows; the shared id lives in `correlation_id`. For a complete correlation, let the
 provider set its id before HttpLog's `kernel.request` listener (priority above 1024). HttpLog adds no response header: echo `X-Request-Id` from your provider integration.
+
+## row_keys
+
+1.30 (Beacon spec 223 HL-2). Optional keys a host gives the **usage rows** (outbound calls and named inbound
+channels; never web or mailer rows). Nothing changes while `columns` is `false`. See
+[USAGE](USAGE.md#feature-path-template-and-actor-130).
+
+| Key | Default | Description |
+| --- | --- | --- |
+| `columns` | `false` | Maps and fills the nullable `feature` (`VARCHAR(64)`), `path_template` (`VARCHAR(255)`) and `actor` (`VARCHAR(64)`) columns (indexes `idx_http_log_feature`, `idx_http_log_actor`): **migration needed**, see [UPGRADING](UPGRADING.md#feature-path_template-and-actor-columns-opt-in). Only while a usage channel (outbound, mailer or a named channel) is enabled. Adds the `feature` / `actor` filters, entry fields, export columns and `CallQuery::withFeatures()` / `withActor()`. Literal boolean (no `%env()%`). |
+
+The actor is stored only by a channel that opts in: [`outbound.actor`](#outbound) and
+[`channels.<name>.actor`](#channels). Either without `columns: true` (and an enabled usage channel) fails the build. The
+actor must be a user id unique across tenants (erasure and export match it globally); a host eraser aliased to
+`HttpLogPersonalDataEraserInterface` (or a decorator of it) must also implement `HttpLogActorEraserInterface` while
+`columns` is mapped, even with every actor option off (the build fails otherwise).
+
+```yaml
+nowo_http_log:
+    row_keys:
+        columns: true
+    outbound:
+        enabled: true
+        actor: true                       # personal data: see USAGE "Personal data: the actor"
+    channels:
+        api:
+            path_prefixes: [/api]
+            user: false
+            actor: true
+```
 
 ## messenger
 
@@ -825,6 +861,7 @@ secret and makes no outbound request.
 | `channels.*.client_ip` | enum | `truncated` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
 | `channels.*.user` | bool | `true` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
 | `channels.*.rollup` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `channels.*.actor` | bool | `false` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
 | `outbound.enabled` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `outbound.clients` | list | `["*"]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `outbound.exclude_clients` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
@@ -834,6 +871,7 @@ secret and makes no outbound request.
 | `outbound.default_path_depth` | int | `2` | no | yes | resource limit / timeout / throttle |
 | `outbound.path_words` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `outbound.exclude_hosts` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `outbound.actor` | bool | `false` | no | yes | privacy control (data minimisation: what is stored, masked or exported) |
 | `outbound.decoration_priority` | int | `-1024` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `outbound.providers.*.clients` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `outbound.providers.*.hosts` | list | `[]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
@@ -854,6 +892,7 @@ secret and makes no outbound request.
 | `correlation.use_provider` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `correlation.columns` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `correlation.upstream_headers` | list | `["X-Request-Id", "X-Correlation-Id", "traceparent"]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `row_keys.columns` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `messenger.middleware` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `messenger.propagate_tenant` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `conflict_response.status` | int | - | no | yes | security control (it decides who is signed in, locked out or kept, who may see data, or deletes data) |

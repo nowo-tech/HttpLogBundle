@@ -6,6 +6,7 @@ namespace Nowo\HttpLogBundle\Inbound;
 
 use Nowo\HttpLogBundle\Context\HttpLogContext;
 use Nowo\HttpLogBundle\Context\HttpLogFrame;
+use Nowo\HttpLogBundle\Context\HttpLogRowKeys;
 use Nowo\HttpLogBundle\EventSubscriber\HttpLogSubscriber;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -73,12 +74,14 @@ final readonly class InboundRequestSubscriber implements EventSubscriberInterfac
             }
 
             $resolved = $this->resolution->resolveEarly($request, $channel->name);
-            if ($resolved->tenantKey === null && $resolved->projectKey === null) {
+            // 1.30: the request's feature and actor also apply to its outbound calls (not its own path template)
+            $rowKeys = new HttpLogRowKeys($resolved->feature, null, $resolved->actor);
+            if ($resolved->tenantKey === null && $resolved->projectKey === null && $rowKeys->isEmpty()) {
                 return;
             }
 
             // @igor-ignore - the request frame is popped at kernel.terminate and HttpLogContext is reset by kernel.reset
-            $depth = $this->context->push(new HttpLogFrame($resolved->tenantKey, $resolved->projectKey, $this->context->current()->messengerMessageId));
+            $depth = $this->context->push(new HttpLogFrame($resolved->tenantKey, $resolved->projectKey, $this->context->current()->messengerMessageId, rowKeys: $rowKeys->isEmpty() ? null : $rowKeys));
             $request->attributes->set(self::FRAME_ATTRIBUTE, $depth);
         } catch (LazyResponseException $exception) {
             // canResolveEarly() never reads a pending lazy token; if one is started anyway, its response must win

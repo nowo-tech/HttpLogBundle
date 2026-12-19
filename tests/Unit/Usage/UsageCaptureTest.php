@@ -91,6 +91,27 @@ final class UsageCaptureTest extends TestCase
     }
 
     #[Test]
+    public function rowKeysTravelInThePayloadOnlyWhenPresentAndAreValidatedAgain(): void
+    {
+        $now     = new DateTimeImmutable('2026-12-19T10:00:00+00:00');
+        $capture = new UsageCapture('outbound', $now, 'GET', feature: 'tasks.sync', pathTemplate: '/api/v1/boards/{id}', actor: '42');
+        $copy    = UsageCapture::fromArray($capture->toArray());
+        self::assertSame(['tasks.sync', '/api/v1/boards/{id}', '42'], [$copy->feature, $copy->pathTemplate, $copy->actor]);
+
+        $plain = (new UsageCapture('outbound', $now, 'GET'))->toArray();
+        self::assertArrayNotHasKey('feature', $plain, 'a 1.29 capture keeps its 1.29 payload');
+        self::assertArrayNotHasKey('pathTemplate', $plain);
+        self::assertArrayNotHasKey('actor', $plain);
+
+        $payload                 = $capture->toArray();
+        $payload['feature']      = "tasks\nX-Injected: 1";
+        $payload['pathTemplate'] = '/api/v1/boards/42?token=x';
+        $payload['actor']        = 'ana@example.com';
+        $tampered                = UsageCapture::fromArray($payload);
+        self::assertSame([null, null, null], [$tampered->feature, $tampered->pathTemplate, $tampered->actor]);
+    }
+
+    #[Test]
     public function invalidValuesBecomeNullAndAnInvalidEventIdIsReplaced(): void
     {
         $capture = new UsageCapture(

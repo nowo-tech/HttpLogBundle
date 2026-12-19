@@ -8,6 +8,7 @@ use Closure;
 use DateTimeImmutable;
 use Generator;
 use Nowo\HttpLogBundle\Context\HttpLogContext;
+use Nowo\HttpLogBundle\Context\HttpLogRowKeys;
 use Nowo\HttpLogBundle\Usage\HttpLogBuffer;
 use Nowo\HttpLogBundle\Usage\UsageFieldGuard;
 use Psr\Clock\ClockInterface;
@@ -40,7 +41,8 @@ use const PHP_URL_HOST;
  *
  * It never changes options (except removing its own `extra.nowo_http_log`), headers, timeouts, redirects, chunk
  * order, exceptions or laziness, and never reads the body. Its own per-request options:
- * `['extra' => ['nowo_http_log' => ['tenant_key' => …, 'project_key' => …, 'provider' => …, 'skip' => true]]]`.
+ * `['extra' => ['nowo_http_log' => ['tenant_key' => …, 'project_key' => …, 'provider' => …, 'skip' => true]]]`, and
+ * (1.30) `feature`, `path_template` and `actor` ({@see HttpLogRowKeys}, over the keys of the context's scope).
  *
  * Stateless apart from the decorated client (the `DecoratorTrait` property, swapped in clones by `withOptions()`):
  * the state of a call lives in its response's passthru closure.
@@ -171,13 +173,15 @@ final class LoggingHttpClient implements HttpClientInterface, ResetInterface
                 }
             }
 
+            // snapshot at request time: the response may complete later, under another frame
+            $frame = $this->context->current();
+
             return new OutboundCall(
                 $target,
                 $resolve,
                 $method,
                 DateTimeImmutable::createFromInterface($this->clock->now()),
-                // snapshot at request time: the response may complete later, under another frame
-                $this->context->current(),
+                $frame,
                 UsageFieldGuard::token($own['tenant_key'] ?? null),
                 UsageFieldGuard::token($own['project_key'] ?? null),
                 is_int($options['max_redirects'] ?? null) ? $options['max_redirects'] : HttpClientInterface::OPTIONS_DEFAULTS['max_redirects'],
@@ -185,6 +189,8 @@ final class LoggingHttpClient implements HttpClientInterface, ResetInterface
                 $this->buffer,
                 $this->logger,
                 $this->context,
+                // 1.30: the per-call keys win over the scope's
+                HttpLogRowKeys::fromOption($own)->over($frame->rowKeys),
             );
         } catch (Throwable $exception) {
             $this->logger->warning('HTTP log outbound capture dropped.', ['exception_class' => $exception::class]);

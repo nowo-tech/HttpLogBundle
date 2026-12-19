@@ -47,6 +47,7 @@ Http Log Bundle captures each HTTP exchange on kernel terminate, classifies resp
 - ✅ Symfony Flex recipe and FrankenPHP demo (`demo/symfony8`)
 - ✅ Standard Symfony hosts zero-config; DDD / hexagonal hosts through framework-free ports and value objects ([Standard host](docs/USAGE.md#standard-symfony-host), [DDD host](docs/USAGE.md#ddd--hexagonal-host))
 - ✅ Correlation ids (1.27, [nowo-tech/correlation-contract](https://github.com/nowo-tech/correlation-contract)): correlation id from the host's `CorrelationIdProviderInterface` (`request_id` stays HttpLog's own unique id); opt-in `correlation_id` / `upstream_id` columns (trusted proxies only) to find a request with its outbound calls and mails ([CONFIGURATION](docs/CONFIGURATION.md#correlation))
+- ✅ Feature, path template and actor (1.30, opt-in): host keys on outbound and named-channel rows (`row_keys.columns`); the actor (user id) is personal data, stored only by a channel with `actor: true` and covered by the GDPR erasure, export and retention ([USAGE](docs/USAGE.md#feature-path-template-and-actor-130))
 - ✅ GitHub Spec Kit baseline and 100% coverage target on `src/`
 
 

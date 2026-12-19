@@ -403,6 +403,7 @@ final class Configuration implements ConfigurationInterface
                 ->append($this->mailerNode())
                 ->append($this->rollupNode())
                 ->append($this->correlationNode())
+                ->append($this->rowKeysNode())
                 ->append($this->runtimeSettingsNode())
                 ->arrayNode('messenger')
                     ->info('Context propagation for outbound and mailer rows (HL-1 §6.4).')
@@ -545,6 +546,10 @@ final class Configuration implements ConfigurationInterface
                     ->booleanNode('rollup')
                         ->info('Counted in the daily rollup while rollup.enabled.')
                         ->defaultTrue()
+                    ->end()
+                    ->booleanNode('actor')
+                        ->info('1.30: store the actor (user id) the request-context resolver returns, in the actor column (row_keys.columns: true). Personal data: opt-in, erased and exported with the GDPR ports, purged with the channel\'s retention.')
+                        ->defaultFalse()
                     ->end()
                 ->end()
                 ->validate()
@@ -715,6 +720,10 @@ final class Configuration implements ConfigurationInterface
                     ->end()
                     ->defaultValue([])
                 ->end()
+                ->booleanNode('actor')
+                    ->info('1.30: store the actor (user id) of a call (extra.nowo_http_log.actor, or the scope of HttpLogRowKeysContextInterface / a named channel\'s request) in the actor column (row_keys.columns: true). Personal data: opt-in, erased and exported with the GDPR ports, purged with outbound.retention_days.')
+                    ->defaultFalse()
+                ->end()
                 ->integerNode('decoration_priority')
                     ->info('Decoration priority: -1024 keeps the logger outermost (outside RetryableHttpClient and tracing decorators).')
                     ->defaultValue(-1024)
@@ -845,6 +854,26 @@ final class Configuration implements ConfigurationInterface
                         ->thenInvalid('At most 4 correlation.upstream_headers.')
                     ->end()
                     ->defaultValue(self::DEFAULT_UPSTREAM_HEADERS)
+                ->end()
+            ->end();
+
+        return $node;
+    }
+
+    /**
+     * 1.30 (Beacon spec 223 HL-2): optional `feature`, `path_template` and `actor` keys on the usage rows (outbound and
+     * named inbound channels).
+     */
+    private function rowKeysNode(): ArrayNodeDefinition
+    {
+        $node = (new TreeBuilder('row_keys'))->getRootNode();
+        $node
+            ->info('1.30: optional feature / path_template / actor keys on the usage rows (outbound calls and named inbound channels). Nothing changes while columns is false.')
+            ->addDefaultsIfNotSet()
+            ->children()
+                ->booleanNode('columns')
+                    ->info('Map and fill the nullable feature (VARCHAR 64), path_template (VARCHAR 255) and actor (VARCHAR 64) columns (+ indexes on feature and actor): a migration is needed. Only while a usage channel (outbound, mailer or a named channel) is enabled. The actor is stored only by a channel with actor: true. Literal boolean (decides the Doctrine mapping).')
+                    ->defaultFalse()
                 ->end()
             ->end();
 

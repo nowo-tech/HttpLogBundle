@@ -15,6 +15,7 @@ use Nowo\HttpLogBundle\Doctrine\CorrelationColumnsListener;
 use Nowo\HttpLogBundle\Doctrine\ErrorCodeColumnListener;
 use Nowo\HttpLogBundle\Doctrine\LogWriteUnit;
 use Nowo\HttpLogBundle\Doctrine\PathPrefixColumnListener;
+use Nowo\HttpLogBundle\Doctrine\RowKeysColumnsListener;
 use Nowo\HttpLogBundle\Entity\HttpLogEntry;
 use Nowo\HttpLogBundle\Event\HttpLogEntryRecordedEvent;
 use Nowo\HttpLogBundle\Rollup\UsageRollupStore;
@@ -188,6 +189,13 @@ final readonly class UsageEntryWriter
             // correlation.columns (1.27)
             $values[CorrelationColumnsListener::FIELD]          = [$capture->correlationId, ParameterType::STRING];
             $values[CorrelationColumnsListener::UPSTREAM_FIELD] = [$capture->upstreamId, ParameterType::STRING];
+        }
+
+        if ($metadata->hasField(RowKeysColumnsListener::FEATURE_FIELD)) {
+            // row_keys.columns (1.30)
+            $values[RowKeysColumnsListener::FEATURE_FIELD]       = [$capture->feature, ParameterType::STRING];
+            $values[RowKeysColumnsListener::PATH_TEMPLATE_FIELD] = [$capture->pathTemplate, ParameterType::STRING];
+            $values[RowKeysColumnsListener::ACTOR_FIELD]         = [$capture->actor, ParameterType::STRING];
         }
 
         if ($metadata->hasField(PathPrefixColumnListener::FIELD)) {

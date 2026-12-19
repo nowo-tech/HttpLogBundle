@@ -2,9 +2,9 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/http-log-bundle`  
-**Last audited**: 2026-12-17 (re-verified against `git ls-files src`: 152/152; 1.28 runtime settings and the 1.29 export store port mapped); 2026-11-28 (re-verified file by file against `git ls-files src`: 145/145; 1.26 units: outbound `error_code` (listener, extractor, spec); 1.27 units: correlation ids ([spec 005](../005-correlation-ids/spec.md)))
+**Last audited**: 2026-12-19 (157/157: 1.30 row keys ([spec 006](../006-row-keys/spec.md)) mapped); 2026-12-17 (re-verified against `git ls-files src`: 152/152; 1.28 runtime settings and the 1.29 export store port mapped); 2026-11-28 (re-verified file by file against `git ls-files src`: 145/145; 1.26 units: outbound `error_code` (listener, extractor, spec); 1.27 units: correlation ids ([spec 005](../005-correlation-ids/spec.md)))
 
-Maps **100%** of production files under `src/` (152 units; audit: `git ls-files src | wc -l` → 152). Test and demo trees are out of Packagist scope unless promoted in the spec.
+Maps **100%** of production files under `src/` (157 units; audit: `git ls-files src | wc -l` → 157). Test and demo trees are out of Packagist scope unless promoted in the spec.
 
 ## Bundle entry
 
@@ -174,6 +174,15 @@ Maps **100%** of production files under `src/` (152 units; audit: `git ls-files 
 | --- | --- | --- |
 | `Correlation/CorrelationIds.php` | Stateless reader of the host's `CorrelationIdProviderInterface`, the main request's id and the trusted upstream id | FR-CORR-001, FR-CORR-003, FR-CORR-004 |
 
+## Row keys (1.30, spec 006)
+
+| Source file | Purpose | Requirement IDs |
+| --- | --- | --- |
+| `Context/HttpLogRowKeys.php` | Guarded feature / path template / actor value object, merged key by key | FR-ROWK-002, FR-ROWK-003 |
+| `Context/HttpLogRowKeysContextInterface.php` | `runWithRowKeys()` scope port (alias of `HttpLogContext`) | FR-ROWK-003 |
+| `Privacy/HttpLogActorEraserInterface.php` | `countByActor()` / `deleteByActor()` port of the default eraser | FR-ROWK-005 |
+| `DependencyInjection/Compiler/ActorEraserPass.php` | Fails the build when a host eraser lacks the actor port while a channel stores the actor | FR-ROWK-005 |
+
 ## Tenant context & Messenger propagation
 
 | Source file | Purpose | Requirement IDs |
@@ -252,6 +261,7 @@ Maps **100%** of production files under `src/` (152 units; audit: `git ls-files 
 | `Doctrine/UsageColumnsListener.php` | Maps the usage columns and indexes only when a usage channel is enabled | FR-DB-003 |
 | `Doctrine/ErrorCodeColumnListener.php` | 1.26: maps `error_code` and its index only while a provider configures `error_code.paths` | FR-DB-003 |
 | `Doctrine/CorrelationColumnsListener.php` | 1.27: maps `correlation_id` / `upstream_id` and their indexes only with `correlation.columns` | FR-CORR-002 |
+| `Doctrine/RowKeysColumnsListener.php` | 1.30: maps `feature` / `path_template` / `actor` and their indexes only with `row_keys.columns` | FR-ROWK-001 |
 | `DependencyInjection/Compiler/EntityManagerMappings.php` | Reads DoctrineBundle's compiled definitions: which entity managers map the bundle entities and their connection (shared by the commit-tracking and entity-manager passes) | FR-DB-004, FR-CONC-003 |
 | `DependencyInjection/Compiler/HttpLogEntityManagerPass.php` | 1.24: with `doctrine.entity_manager` set, the build fails unless that manager exists and is the only one mapping the bundle entities | FR-DB-004 |
 | `Resources/config/doctrine/HttpLogEntry.orm.xml` | 1.24: XML twin of the `HttpLogEntry` attributes (`doctrine.mapping_type: xml` or a host that maps the entity itself) | FR-DB-004 |
@@ -308,13 +318,14 @@ Maps **100%** of production files under `src/` (152 units; audit: `git ls-files 
 | Mailer capture | 2 |
 | Named inbound channels | 15 |
 | Correlation ids | 1 |
+| Row keys | 4 |
 | Tenant context & Messenger propagation | 5 |
 | Usage capture & buffering | 9 |
 | Usage read API | 8 |
 | Daily rollup | 6 |
 | Privacy (GDPR) | 15 |
-| Database exactness & optional mappings | 9 |
+| Database exactness & optional mappings | 10 |
 | Admin list, export storage & access | 6 |
 | Concurrency | 4 |
 | Runtime settings (1.28) | 6 |
-| **Total** | **152** |
+| **Total** | **157** |
