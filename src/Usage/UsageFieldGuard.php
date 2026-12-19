@@ -6,6 +6,7 @@ namespace Nowo\HttpLogBundle\Usage;
 
 use Nowo\CorrelationContract\CorrelationId;
 use Nowo\HttpLogBundle\Enum\OutboundErrorKind;
+use Stringable;
 
 use function count;
 use function explode;
@@ -21,6 +22,7 @@ use function sprintf;
 use function strlen;
 use function strtolower;
 use function strtoupper;
+use function substr;
 use function substr_count;
 use function trim;
 
@@ -68,6 +70,24 @@ final class UsageFieldGuard
     public const MAX_ERROR_CODE_LENGTH = 128;
 
     private const EVENT_ID = '/^[0-9a-f]{32}\z/';
+
+    /** 1.30 row keys (HL-2). */
+    private const FEATURE = '/^[A-Za-z][A-Za-z0-9_.:-]{0,63}\z/';
+
+    private const TEMPLATE_SEGMENT = '/^(?:[A-Za-z][A-Za-z_.-]{0,31}[0-9]{0,2}|\{[A-Za-z_][A-Za-z0-9_]{0,31}\})\z/';
+
+    private const ACTOR = '/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\z/';
+
+    private const MAX_TEMPLATE_SEGMENTS = 16;
+
+    /** Length of the `feature` column. */
+    public const MAX_FEATURE_LENGTH = 64;
+
+    /** Length of the `path_template` column. */
+    public const MAX_PATH_TEMPLATE_LENGTH = 255;
+
+    /** Length of the `actor` column. */
+    public const MAX_ACTOR_LENGTH = 64;
 
     /** Path stored when the templated path is not valid. */
     public const COLLAPSED_PATH = '/{…}';
@@ -279,6 +299,59 @@ final class UsageFieldGuard
     public static function correlationId(mixed $value): ?string
     {
         return is_string($value) ? CorrelationId::tryFromString($value)?->value : null;
+    }
+
+    /**
+     * 1.30: a host-supplied feature label (`tasks.sync`): a letter, then at most 63 of A-Z a-z 0-9 `_` `.` `:` `-`, else
+     * null (never truncated).
+     */
+    public static function feature(mixed $value): ?string
+    {
+        return is_string($value) && preg_match(self::FEATURE, $value) === 1 ? $value : null;
+    }
+
+    /**
+     * 1.30: a host-supplied path template (`/api/v1/boards/{id}`), else null. At most 255 characters and 16 segments; each
+     * segment is a `{name}` placeholder or a word (a letter, then letters, `_`, `.`, `-`, at most two trailing digits:
+     * `v2`, `boards`, `oauth2`). Ids, UUIDs, hashes, e-mail addresses, encoded characters, a query string or a fragment
+     * fail the rule: the raw path never fits.
+     */
+    public static function pathTemplate(mixed $value): ?string
+    {
+        if (!is_string($value) || $value === '' || strlen($value) > self::MAX_PATH_TEMPLATE_LENGTH || $value[0] !== '/') {
+            return null;
+        }
+        if ($value === '/') {
+            return $value;
+        }
+        $segments = explode('/', substr($value, 1));
+        if (count($segments) > self::MAX_TEMPLATE_SEGMENTS) {
+            return null;
+        }
+        foreach ($segments as $segment) {
+            if (preg_match(self::TEMPLATE_SEGMENT, $segment) !== 1) {
+                return null;
+            }
+        }
+
+        return $value;
+    }
+
+    /**
+     * 1.30: the id of the user a call was made for or by (a row id or a UUID, never an e-mail address or a token): a
+     * positive integer, or 1 to 64 of A-Z a-z 0-9 `.` `_` `:` `-` starting with a letter or digit (a `Stringable`
+     * such as a Uid object is cast), else null.
+     */
+    public static function actor(mixed $value): ?string
+    {
+        if (is_int($value)) {
+            return $value > 0 ? (string) $value : null;
+        }
+        if ($value instanceof Stringable) {
+            $value = (string) $value;
+        }
+
+        return is_string($value) && preg_match(self::ACTOR, $value) === 1 ? $value : null;
     }
 
     public static function eventId(mixed $value): ?string

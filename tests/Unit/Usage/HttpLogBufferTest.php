@@ -172,10 +172,13 @@ final class HttpLogBufferTest extends TestCase
         $buffer->add(new UsageCapture('outbound', new DateTimeImmutable(), 'GET', clientIp: '10.0.0.1'));
         $buffer->add(new UsageCapture('outbound', new DateTimeImmutable(), 'GET', clientIp: '10.0.0.2', userIdentifier: 'Ana'));
         $buffer->add($this->capture());
+        // 1.30: an erased actor (user id) too
+        $buffer->add(new UsageCapture('outbound', new DateTimeImmutable(), 'GET', actor: '42'));
 
         // queued before the erasure, written after it (kernel.terminate): LY-L2
         $erased->remember(HttpLogPersonalDataSubject::fromUserIdentifier('ana'));
         $erased->remember(HttpLogPersonalDataSubject::fromClientIp('10.0.0.1'));
+        $erased->remember(HttpLogPersonalDataSubject::fromActor(42));
         $buffer->flush();
 
         self::assertCount(2, $this->dispatched, 'only the other person\'s capture and the anonymous one');

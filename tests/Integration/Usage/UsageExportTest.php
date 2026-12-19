@@ -79,4 +79,22 @@ final class UsageExportTest extends TestCase
         self::assertSame('invalid_client', $json[0]['errorCode']);
         self::assertSame('errorCode', array_key_last($json[0]));
     }
+
+    #[Test]
+    public function withTheRowKeyColumnsTheyAreTheLastExportColumns(): void
+    {
+        $db = new UsageTestDatabase(rowKeys: true);
+        (new UsageEntryWriter($db))->write(new UsageCapture('outbound', new DateTimeImmutable(), 'GET', '/v2', provider: 'tasks', feature: 'tasks.sync', pathTemplate: '/api/v1/boards/{id}', actor: '42'));
+        $service = new ExportHttpLogService($db->repository());
+
+        $lines = explode("\n", $service->exportToString(['feature' => 'tasks.sync', 'actor' => '42'], ExportFormat::Csv));
+        self::assertSame(self::CSV_1_14 . ',' . implode(',', ExportHttpLogService::USAGE_FIELDS) . ',feature,pathTemplate,actor', $lines[0]);
+        self::assertStringEndsWith(',tasks.sync,/api/v1/boards/{id},42', $lines[1]);
+
+        $json = json_decode($service->exportToString([], ExportFormat::Json), true, flags: JSON_THROW_ON_ERROR);
+        self::assertIsArray($json);
+        self::assertSame(ExportHttpLogService::ROW_KEY_FIELDS, array_slice(array_keys($json[0]), -3));
+        self::assertSame('42', $json[0]['actor']);
+        self::assertSame([], json_decode($service->exportToString(['actor' => '7'], ExportFormat::Json), true, flags: JSON_THROW_ON_ERROR));
+    }
 }

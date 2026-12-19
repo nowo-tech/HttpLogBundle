@@ -158,6 +158,40 @@ final class UsageAdminPagesRenderTest extends TestCase
         self::assertContains('web', $labels);
     }
 
+    #[Test]
+    public function rowKeyFiltersAndFieldsExistOnlyWhileTheColumnsAreMapped(): void
+    {
+        $entry   = $this->usage(AdminTwigHarness::entry(81), ['channel' => 'outbound', 'feature' => 'tasks.sync', 'pathTemplate' => '/api/v1/boards/{id}', 'actor' => '42']);
+        $harness = new AdminTwigHarness();
+        $forms   = $harness->formFactory();
+        $render  = static function (bool $rowKeys) use ($harness, $forms, $entry): array {
+            $pages = new AdminPages($harness->router(), [], true, false, false, $rowKeys);
+            $form  = $forms->create(HttpLogFilterType::class, null, ['usage_channels' => ['web', 'outbound'], 'row_keys' => $rowKeys]);
+            $list  = $pages->listPage([$entry], 1, 1, 10, $form->createView(), [], $forms->create(HttpLogPurgeType::class, null, ['action' => '/x'])->createView());
+            $show  = $pages->showPage($entry, $forms->create(HttpLogDeleteType::class, null, ['action' => '/x'])->createView());
+            $items = [];
+            foreach ($show->sections[0]->items as $item) {
+                self::assertInstanceOf(Label::class, $item->label);
+                $items[$item->label->key] = $item->value;
+            }
+
+            return [array_keys($list->filterFields), $items, $form->has('feature'), $form->has('actor')];
+        };
+
+        [$filters, $items, $feature, $actor] = $render(true);
+        self::assertContains('feature', $filters);
+        self::assertContains('actor', $filters);
+        self::assertTrue($feature && $actor);
+        self::assertSame('tasks.sync', $items['admin.field.feature']);
+        self::assertSame('/api/v1/boards/{id}', $items['admin.field.path_template']);
+        self::assertSame('42', $items['admin.field.actor']);
+
+        [$filters, $items, $feature, $actor] = $render(false);
+        self::assertNotContains('feature', $filters);
+        self::assertFalse($feature || $actor);
+        self::assertArrayNotHasKey('admin.field.actor', $items);
+    }
+
     /** @param array<string, mixed> $values */
     private function usage(HttpLogEntry $entry, array $values): HttpLogEntry
     {

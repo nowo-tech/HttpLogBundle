@@ -21,6 +21,7 @@ final readonly class CallQuery
      * @param list<string> $channels
      * @param list<string> $providers
      * @param list<string> $credentialIds
+     * @param list<string> $features
      */
     private function __construct(
         public UsageScope $scope,
@@ -33,6 +34,9 @@ final readonly class CallQuery
         public ?int $statusClass = null,
         public ?string $errorKind = null,
         public ?string $errorCode = null,
+        // 1.30 (row_keys.columns)
+        public array $features = [],
+        public ?string $actor = null,
     ) {
     }
 
@@ -49,23 +53,23 @@ final readonly class CallQuery
 
     public function withChannels(string ...$channels): self
     {
-        return new self($this->scope, array_values($channels), $this->providers, $this->credentialKind, $this->credentialIds, $this->from, $this->to, $this->statusClass, $this->errorKind, $this->errorCode);
+        return new self($this->scope, array_values($channels), $this->providers, $this->credentialKind, $this->credentialIds, $this->from, $this->to, $this->statusClass, $this->errorKind, $this->errorCode, $this->features, $this->actor);
     }
 
     public function withProviders(string ...$providers): self
     {
-        return new self($this->scope, $this->channels, array_values($providers), $this->credentialKind, $this->credentialIds, $this->from, $this->to, $this->statusClass, $this->errorKind, $this->errorCode);
+        return new self($this->scope, $this->channels, array_values($providers), $this->credentialKind, $this->credentialIds, $this->from, $this->to, $this->statusClass, $this->errorKind, $this->errorCode, $this->features, $this->actor);
     }
 
     public function withCredential(string $kind, string ...$ids): self
     {
-        return new self($this->scope, $this->channels, $this->providers, $kind, array_values($ids), $this->from, $this->to, $this->statusClass, $this->errorKind, $this->errorCode);
+        return new self($this->scope, $this->channels, $this->providers, $kind, array_values($ids), $this->from, $this->to, $this->statusClass, $this->errorKind, $this->errorCode, $this->features, $this->actor);
     }
 
     /** Rows created at or after `$from` and before or at `$to` (stored wall-clock time, as the admin filters). */
     public function between(?DateTimeInterface $from, ?DateTimeInterface $to): self
     {
-        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $from instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($from) : null, $to instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($to) : null, $this->statusClass, $this->errorKind, $this->errorCode);
+        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $from instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($from) : null, $to instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($to) : null, $this->statusClass, $this->errorKind, $this->errorCode, $this->features, $this->actor);
     }
 
     /**
@@ -79,12 +83,12 @@ final readonly class CallQuery
             throw new InvalidArgumentException(sprintf('Status class must be 1..5, got %d.', $class));
         }
 
-        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->from, $this->to, $class, $this->errorKind, $this->errorCode);
+        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->from, $this->to, $class, $this->errorKind, $this->errorCode, $this->features, $this->actor);
     }
 
     public function withErrorKind(string $errorKind): self
     {
-        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->from, $this->to, $this->statusClass, $errorKind, $this->errorCode);
+        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->from, $this->to, $this->statusClass, $errorKind, $this->errorCode, $this->features, $this->actor);
     }
 
     /**
@@ -98,6 +102,37 @@ final readonly class CallQuery
             throw new InvalidArgumentException('Invalid error code.');
         }
 
-        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->from, $this->to, $this->statusClass, $this->errorKind, $errorCode);
+        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->from, $this->to, $this->statusClass, $this->errorKind, $errorCode, $this->features, $this->actor);
+    }
+
+    /**
+     * 1.30: only calls whose `feature` is one of `$features` (exact match).
+     *
+     * @throws InvalidArgumentException on a value the column cannot hold
+     */
+    public function withFeatures(string ...$features): self
+    {
+        foreach ($features as $feature) {
+            if (UsageFieldGuard::feature($feature) !== $feature) {
+                throw new InvalidArgumentException('Invalid feature.');
+            }
+        }
+
+        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->from, $this->to, $this->statusClass, $this->errorKind, $this->errorCode, array_values($features), $this->actor);
+    }
+
+    /**
+     * 1.30: only calls stored for this actor (user id, exact match). The tenant scope still applies.
+     *
+     * @throws InvalidArgumentException on a value the column cannot hold
+     */
+    public function withActor(int|string $actor): self
+    {
+        $value = UsageFieldGuard::actor($actor);
+        if ($value === null) {
+            throw new InvalidArgumentException('Invalid actor.');
+        }
+
+        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->from, $this->to, $this->statusClass, $this->errorKind, $this->errorCode, $this->features, $value);
     }
 }

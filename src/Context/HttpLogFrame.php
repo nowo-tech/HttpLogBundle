@@ -6,8 +6,8 @@ namespace Nowo\HttpLogBundle\Context;
 
 /**
  * One frame of {@see HttpLogContext}: the tenant (and project) an outbound call or a mail is made for, and the id of
- * the Messenger message being handled, and (1.27) the correlation id. Values are validated when a row is written
- * (HL-1 §4.1), not here.
+ * the Messenger message being handled, (1.27) the correlation id and (1.30) the row keys of the scope. Values are
+ * validated when a row is written (HL-1 §4.1), not here.
  */
 final readonly class HttpLogFrame
 {
@@ -19,6 +19,8 @@ final readonly class HttpLogFrame
         public ?string $correlationId = null,
         // 1.27: true when $correlationId is the host provider's id (false: the request's fallback id, re-read at capture)
         public bool $providerCorrelation = false,
+        // 1.30: feature / path template / actor of the scope (HttpLogContext::runWithRowKeys(), a named channel's request)
+        public ?HttpLogRowKeys $rowKeys = null,
     ) {
     }
 }

@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use Generator;
 use Nowo\HttpLogBundle\Context\HttpLogContext;
 use Nowo\HttpLogBundle\Context\HttpLogFrame;
+use Nowo\HttpLogBundle\Context\HttpLogRowKeys;
 use Nowo\HttpLogBundle\Enum\OutboundErrorKind;
 use Nowo\HttpLogBundle\Usage\HttpLogBuffer;
 use Nowo\HttpLogBundle\Usage\HttpLogChannel;
@@ -81,6 +82,8 @@ final class OutboundCall
         private readonly LoggerInterface $logger,
         // 1.27: re-reads the provider's correlation id when the call is recorded
         private readonly ?HttpLogContext $context = null,
+        // 1.30: feature / path template / actor of the call (the actor is kept only with outbound.actor)
+        private readonly ?HttpLogRowKeys $rowKeys = null,
     ) {
         $this->startedAt = hrtime(true);
     }
@@ -267,6 +270,10 @@ final class OutboundCall
                 rollup: $target->rollup,
                 errorCode: $this->errorCode($target, $status),
                 correlationId: $this->context?->correlationIdAtCapture($this->frame) ?? $this->frame->correlationId,
+                feature: $this->rowKeys?->feature,
+                pathTemplate: $this->rowKeys?->pathTemplate,
+                // personal data: only on a per-call row, and only while outbound.actor is on
+                actor: $row && $this->policy->storesActor() ? $this->rowKeys?->actor : null,
             );
 
             // @igor-ignore - per-call state owned by the response passthru closure; OutboundCall is never a container service

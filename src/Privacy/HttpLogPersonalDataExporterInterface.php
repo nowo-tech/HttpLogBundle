@@ -19,9 +19,11 @@ interface HttpLogPersonalDataExporterInterface
      * JSON-serialisable export: request metadata only (time, method, scheme, host, path, route, status, duration, client
      * IP, channel), never query parameters, headers, bodies or credential / tenant columns. At most
      * `personal_data.export_limit` entries, newest first; `total` counts every matching entry and `truncated` says
-     * whether entries were left out. `client_ip_windows` covers every matching entry.
+     * whether entries were left out. `client_ip_windows` covers every matching entry. 1.30: while the row-key columns
+     * are mapped, each entry also has `feature`, `path_template` and `actor`; an actor subject
+     * ({@see HttpLogPersonalDataSubject::fromActor()}) exports the usage rows stored for that user id.
      *
-     * @return array{subject: array{type: string, value: string}, total: int, limit: int, truncated: bool, client_ip_windows: list<array{client_ip: string, first_seen_at: string, last_seen_at: string}>, entries: list<array{created_at: string, method: string, scheme: string|null, host: string|null, path: string, route_name: string|null, status_code: int|null, duration_ms: float|null, client_ip: string|null, channel: string|null}>}
+     * @return array{subject: array{type: string, value: string}, total: int, limit: int, truncated: bool, client_ip_windows: list<array{client_ip: string, first_seen_at: string, last_seen_at: string}>, entries: list<array{created_at: string, method: string, scheme: string|null, host: string|null, path: string, route_name: string|null, status_code: int|null, duration_ms: float|null, client_ip: string|null, channel: string|null, feature?: string|null, path_template?: string|null, actor?: string|null}>}
      */
     public function export(HttpLogPersonalDataSubject $subject): array;
 

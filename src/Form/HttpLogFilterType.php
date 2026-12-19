@@ -113,6 +113,14 @@ final class HttpLogFilterType extends AbstractType
                 $this->addTextField('errorCode', ['required' => false, 'label' => 'filter.error_code']);
             });
         }
+
+        if ($options['row_keys'] === true) {
+            // 1.30: row_keys.columns maps feature / actor (exact match; needs usage_channels)
+            $this->withBuilder($builder, function (): void {
+                $this->addTextField('feature', ['required' => false, 'label' => 'filter.feature']);
+                $this->addTextField('actor', ['required' => false, 'label' => 'filter.actor']);
+            });
+        }
     }
 
     public function configureOptions(OptionsResolver $resolver): void
@@ -131,5 +139,8 @@ final class HttpLogFilterType extends AbstractType
         // 1.27: correlation_id / upstream_id are mapped
         $resolver->setDefault('correlation', false);
         $resolver->setAllowedTypes('correlation', 'bool');
+        // 1.30: feature / path_template / actor are mapped (needs usage_channels)
+        $resolver->setDefault('row_keys', false);
+        $resolver->setAllowedTypes('row_keys', 'bool');
     }
 }

@@ -21,7 +21,7 @@ use function max;
  * $context->run($organization->getUuid(), fn () => $sync->pull($board), $project->getUuid());
  * ```
  */
-final class HttpLogContext implements HttpLogContextInterface, ResetInterface
+final class HttpLogContext implements HttpLogContextInterface, HttpLogRowKeysContextInterface, ResetInterface
 {
     /** @var list<HttpLogFrame> */
     private array $frames = [];
@@ -45,7 +45,27 @@ final class HttpLogContext implements HttpLogContextInterface, ResetInterface
      */
     public function run(string $tenantKey, callable $fn, ?string $projectKey = null): mixed
     {
-        return $this->runFrame(new HttpLogFrame($tenantKey, $projectKey, $this->current()->messengerMessageId), $fn);
+        $top = $this->top();
+
+        // 1.30: the row keys of the enclosing scope are kept
+        return $this->runFrame(new HttpLogFrame($tenantKey, $projectKey, $top->messengerMessageId, rowKeys: $top->rowKeys), $fn);
+    }
+
+    /**
+     * 1.30: runs `$fn` with `$keys` over the enclosing scope's row keys (each key of `$keys` that is null keeps the outer
+     * one); tenant, project, message id and correlation id are kept.
+     *
+     * @template T
+     *
+     * @param callable(): T $fn
+     *
+     * @return T
+     */
+    public function runWithRowKeys(HttpLogRowKeys $keys, callable $fn): mixed
+    {
+        $top = $this->top();
+
+        return $this->runFrame(new HttpLogFrame($top->tenantKey, $top->projectKey, $top->messengerMessageId, $top->correlationId, $top->providerCorrelation, $keys->over($top->rowKeys)), $fn);
     }
 
     /**
@@ -95,7 +115,7 @@ final class HttpLogContext implements HttpLogContextInterface, ResetInterface
      */
     public function current(): HttpLogFrame
     {
-        $frame = $this->frames[count($this->frames) - 1] ?? new HttpLogFrame();
+        $frame = $this->top();
         if ($frame->correlationId !== null || !$this->correlation instanceof CorrelationIds) {
             return $frame;
         }
@@ -103,7 +123,7 @@ final class HttpLogContext implements HttpLogContextInterface, ResetInterface
         $provider = $this->correlation->fromProvider();
         $id       = $provider ?? $this->correlation->requestCorrelationId();
 
-        return $id === null ? $frame : new HttpLogFrame($frame->tenantKey, $frame->projectKey, $frame->messengerMessageId, $id, $provider !== null);
+        return $id === null ? $frame : new HttpLogFrame($frame->tenantKey, $frame->projectKey, $frame->messengerMessageId, $id, $provider !== null, $frame->rowKeys);
     }
 
     /**
@@ -118,6 +138,12 @@ final class HttpLogContext implements HttpLogContextInterface, ResetInterface
         }
 
         return $this->correlation?->fromProvider() ?? $start->correlationId;
+    }
+
+    /** The innermost frame as pushed (no correlation id filled in). */
+    private function top(): HttpLogFrame
+    {
+        return $this->frames[count($this->frames) - 1] ?? new HttpLogFrame();
     }
 
     public function depth(): int

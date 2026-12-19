@@ -89,6 +89,9 @@ final class HttpLogAdminController extends AbstractController
         // 1.27 correlation filters (ignored by the repository while correlation.columns is off).
         'correlationId',
         'upstreamId',
+        // 1.30 row-key filters (ignored by the repository while row_keys.columns is off).
+        'feature',
+        'actor',
     ];
 
     public function __construct(
@@ -124,7 +127,7 @@ final class HttpLogAdminController extends AbstractController
         $filterOptions = $this->usageChannels === [] ? [] : [
             // only the channels this user may see (IX-I5)
             'usage_channels' => $this->allowedChannels() ?? [HttpLogChannel::WEB, ...$this->usageChannels],
-        ] + ($this->hasErrorCode() ? ['error_code' => true] : []);
+        ] + ($this->hasErrorCode() ? ['error_code' => true] : []) + ($this->hasRowKeys() ? ['row_keys' => true] : []);
         // 1.27: correlation.columns maps correlation_id / upstream_id (independent of the usage columns)
         $filterForm = $this->createForm(HttpLogFilterType::class, null, $filterOptions + ($this->repository->hasCorrelationColumns() ? ['correlation' => true] : []));
         $filterForm->handleRequest($request);
@@ -216,7 +219,13 @@ final class HttpLogAdminController extends AbstractController
             throw new LogicException('HttpLogAdminController needs a UrlGeneratorInterface (autowired from the router).');
         }
 
-        return new AdminPages($this->urlGenerator, $this->webUi, $this->usageChannels !== [], $this->hasErrorCode(), $this->repository->hasCorrelationColumns());
+        return new AdminPages($this->urlGenerator, $this->webUi, $this->usageChannels !== [], $this->hasErrorCode(), $this->repository->hasCorrelationColumns(), $this->hasRowKeys());
+    }
+
+    /** 1.30: `row_keys.columns` maps feature / path_template / actor on the usage rows (filters and fields). */
+    private function hasRowKeys(): bool
+    {
+        return $this->usageChannels !== [] && $this->repository->hasRowKeyColumns();
     }
 
     /** A provider configures outbound `error_code`: the column is mapped (and so is the list column, filter and field). */

@@ -36,11 +36,13 @@ final readonly class InboundChannel
         public string $clientIp = self::CLIENT_IP_TRUNCATED,
         public bool $user = true,
         public bool $rollup = true,
+        // 1.30: store the actor (user id) the resolver returns (personal data, opt-in)
+        public bool $actor = false,
     ) {
     }
 
     /**
-     * @param array{path_prefixes?: list<string>, routes?: list<string>, exclude_path_prefixes?: list<string>, exclude_routes?: list<string>, sampling_rate?: float, error_status_min?: int, client_ip?: string, user?: bool, rollup?: bool} $config
+     * @param array{path_prefixes?: list<string>, routes?: list<string>, exclude_path_prefixes?: list<string>, exclude_routes?: list<string>, sampling_rate?: float, error_status_min?: int, client_ip?: string, user?: bool, rollup?: bool, actor?: bool} $config
      */
     public static function fromConfig(string $name, array $config): self
     {
@@ -55,6 +57,7 @@ final readonly class InboundChannel
             $config['client_ip'] ?? self::CLIENT_IP_TRUNCATED,
             $config['user'] ?? true,
             $config['rollup'] ?? true,
+            $config['actor'] ?? false,
         );
     }
 

@@ -48,9 +48,13 @@ final class UsageTestRig
 
     public readonly AbstractLogger $logger;
 
-    public function __construct(bool $errorCode = false, ?CorrelationIds $correlation = null, bool $correlationColumns = false)
+    /**
+     * @param bool $rowKeys 1.30 row_keys.columns (maps feature, path_template, actor)
+     * @param bool $actor 1.30 outbound.actor
+     */
+    public function __construct(bool $errorCode = false, ?CorrelationIds $correlation = null, bool $correlationColumns = false, bool $rowKeys = false, private readonly bool $actor = false)
     {
-        $this->db      = new UsageTestDatabase(errorCode: $errorCode, correlation: $correlationColumns);
+        $this->db      = new UsageTestDatabase(errorCode: $errorCode, correlation: $correlationColumns, rowKeys: $rowKeys);
         $this->context = new HttpLogContext($correlation);
         $this->clock   = new MockClock(new DateTimeImmutable('2026-11-08T10:00:00+00:00'));
         $messages      = &$this->messages;
@@ -102,7 +106,7 @@ final class UsageTestRig
             $normalized[$key] = $provider + ['clients' => [], 'hosts' => [], 'path_templates' => [], 'path_depth' => null, 'per_call' => true];
         }
 
-        return new OutboundClientFactory(new OutboundCapturePolicy($normalized, $samplingRate, $recordUnmapped, 2), $this->buffer, $this->context, $this->clock, $this->logger);
+        return new OutboundClientFactory(new OutboundCapturePolicy($normalized, $samplingRate, $recordUnmapped, 2, actor: $this->actor), $this->buffer, $this->context, $this->clock, $this->logger);
     }
 
     /**

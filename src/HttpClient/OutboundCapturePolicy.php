@@ -44,7 +44,15 @@ final readonly class OutboundCapturePolicy
         private array $excludeHosts = [],
         // rollup.enabled: every recorded call is a rollup event, with or without a row (HL-1 §5.5)
         private bool $rollupEnabled = false,
+        // 1.30 `outbound.actor`: the actor (user id) of a call is stored (personal data, opt-in)
+        private bool $actor = false,
     ) {
+    }
+
+    /** 1.30: `outbound.actor` is on, so a per-call row keeps the actor of its call (personal data, opt-in). */
+    public function storesActor(): bool
+    {
+        return $this->actor;
     }
 
     /**

@@ -33,7 +33,8 @@ use const PHP_INT_MAX;
  * A named-channel row is an allowlist: server event id (never `X-Request-Id`), method, scheme, host, the route path
  * template (never the raw path), route name, status, `exception` as error kind when the kernel handled one,
  * duration, response size and MIME type, the client IP per `client_ip`, the user identifier per `user`, and the
- * guarded resolver context. Never headers, query string or bodies. Errors (status >= `error_status_min`, or an
+ * guarded resolver context (1.30: its feature and path template, and its actor per `actor`). Never headers, query
+ * string or bodies. Errors (status >= `error_status_min`, or an
  * exception) are always recorded; successes by the channel's `sampling_rate`; an unsampled success is still counted
  * by the rollup. Captures go to {@see HttpLogBuffer}, written after the response is sent. Never throws.
  */
@@ -119,6 +120,10 @@ final readonly class InboundRequestRecorder
                 // 1.27: the host provider's id of the request, else the request's own id; and the trusted upstream id
                 correlationId: $row ? $this->attribute($request, HttpLogSubscriber::ATTR_CORRELATION_ID) ?? $this->attribute($request, HttpLogSubscriber::ATTR_REQUEST_ID) : null,
                 upstreamId: $row ? $this->attribute($request, HttpLogSubscriber::ATTR_UPSTREAM_ID) : null,
+                // 1.30 row keys (stored with row_keys.columns); the actor is personal data: per-call rows of an opted-in channel only
+                feature: $context->feature,
+                pathTemplate: $context->pathTemplate,
+                actor: $row && $channel->actor ? $context->actor : null,
             ));
         } catch (Throwable $exception) {
             $this->warn($exception);

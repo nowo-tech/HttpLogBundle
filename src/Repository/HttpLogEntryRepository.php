@@ -20,6 +20,7 @@ use Nowo\HttpLogBundle\Doctrine\CorrelationColumnsListener;
 use Nowo\HttpLogBundle\Doctrine\ErrorCodeColumnListener;
 use Nowo\HttpLogBundle\Doctrine\PathPrefixColumnListener;
 use Nowo\HttpLogBundle\Doctrine\PurgeConflict;
+use Nowo\HttpLogBundle\Doctrine\RowKeysColumnsListener;
 use Nowo\HttpLogBundle\Entity\HttpLogEntry;
 use Nowo\HttpLogBundle\Model\HttpLogListCursor;
 use Nowo\HttpLogBundle\Model\HttpLogListRow;
@@ -582,6 +583,7 @@ final class HttpLogEntryRepository extends ServiceEntityRepository
 
         $this->applyUsageCriteria($qb, $criteria);
         $this->applyCorrelationCriteria($qb, $criteria);
+        $this->applyRowKeyCriteria($qb, $criteria);
 
         if (isset($criteria['q']) && is_string($criteria['q']) && $criteria['q'] !== '') {
             $qb->andWhere(
@@ -633,6 +635,12 @@ final class HttpLogEntryRepository extends ServiceEntityRepository
         return $this->resolveEntityManager()->getClassMetadata(HttpLogEntry::class)->hasField(CorrelationColumnsListener::FIELD);
     }
 
+    /** 1.30: `row_keys.columns` maps `feature`, `path_template` and `actor` ({@see RowKeysColumnsListener}). */
+    public function hasRowKeyColumns(): bool
+    {
+        return $this->resolveEntityManager()->getClassMetadata(HttpLogEntry::class)->hasField(RowKeysColumnsListener::FEATURE_FIELD);
+    }
+
     /** `web_ui.filter_match: prefix` maps the `path_prefix` column ({@see PathPrefixColumnListener}). */
     public function hasPathPrefixColumn(): bool
     {
@@ -652,6 +660,24 @@ final class HttpLogEntryRepository extends ServiceEntityRepository
         }
 
         foreach ([CorrelationColumnsListener::FIELD, CorrelationColumnsListener::UPSTREAM_FIELD] as $field) {
+            if (isset($criteria[$field]) && is_string($criteria[$field]) && $criteria[$field] !== '') {
+                $qb->andWhere(sprintf('e.%1$s = :%1$s', $field))->setParameter($field, $criteria[$field]);
+            }
+        }
+    }
+
+    /**
+     * 1.30: exact `feature` / `actor` filters, only while `row_keys.columns` maps the columns.
+     *
+     * @param array<string, mixed> $criteria
+     */
+    private function applyRowKeyCriteria(QueryBuilder $qb, array $criteria): void
+    {
+        if (!$this->hasRowKeyColumns()) {
+            return;
+        }
+
+        foreach ([RowKeysColumnsListener::FEATURE_FIELD, RowKeysColumnsListener::ACTOR_FIELD] as $field) {
             if (isset($criteria[$field]) && is_string($criteria[$field]) && $criteria[$field] !== '') {
                 $qb->andWhere(sprintf('e.%1$s = :%1$s', $field))->setParameter($field, $criteria[$field]);
             }

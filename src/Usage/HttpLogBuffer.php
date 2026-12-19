@@ -82,7 +82,7 @@ final class HttpLogBuffer implements ResetInterface
         while ($this->pending !== []) {
             $batch = array_splice($this->pending, 0);
             foreach ($batch as $capture) {
-                if ($this->erased?->matches($capture->userIdentifier, $capture->clientIp) === true) {
+                if ($this->erased?->matches($capture->userIdentifier, $capture->clientIp, $capture->actor) === true) {
                     continue; // personal data erased earlier in this request / command / message
                 }
                 $this->suspended(function () use ($capture): void {

@@ -40,7 +40,7 @@ use function method_exists;
 final readonly class ExactColumnsCollationListener
 {
     /** Columns of the entry table that hold an identifier (those that are mapped get the collation). */
-    public const COLUMNS = ['user_identifier', 'client_ip', 'provider', 'credential_kind', 'credential_id', 'tenant_key', 'project_key', 'error_code', 'correlation_id', 'upstream_id'];
+    public const COLUMNS = ['user_identifier', 'client_ip', 'provider', 'credential_kind', 'credential_id', 'tenant_key', 'project_key', 'error_code', 'correlation_id', 'upstream_id', 'feature', 'path_template', 'actor'];
 
     /**
      * @param ManagerRegistry|null $doctrine unused since 1.23.1 (the platform comes from the schema tool's entity

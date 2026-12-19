@@ -37,6 +37,10 @@ final readonly class UsageCall
         public ?string $externalMessageId,
         public DateTimeImmutable $createdAt,
         public ?string $errorCode = null,
+        // 1.30 row keys (null while row_keys.columns is off); the actor is personal data
+        public ?string $feature = null,
+        public ?string $pathTemplate = null,
+        public ?string $actor = null,
     ) {
     }
 }

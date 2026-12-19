@@ -5,6 +5,8 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 1.30.0](#to-1300)
+  - [`feature`, `path_template` and `actor` columns (opt-in)](#feature-path_template-and-actor-columns-opt-in)
 - [To 1.29.0](#to-1290)
 - [To 1.28.0](#to-1280)
 - [To 1.27.0](#to-1270)
@@ -89,6 +91,86 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
   - [From this version onward](#from-this-version-onward)
 
 ## Unreleased
+
+## To 1.30.0
+
+From **1.29.0**:
+
+```bash
+composer update nowo-tech/http-log-bundle
+```
+
+Nothing to do: the new keys are off by default and nothing is mapped, stored or exported until you enable them.
+Optional API additions: `HttpLogRequestContext` gains the trailing `$feature`, `$pathTemplate` and `$actor`
+arguments, `UsageCapture`, `UsageCall` and `HttpLogFrame` gain trailing optional arguments, and two new ports sit
+beside the existing ones (`HttpLogRowKeysContextInterface`, `HttpLogActorEraserInterface`), so implementations of
+`HttpLogContextInterface` and `HttpLogPersonalDataEraserInterface` keep working. A host's own
+`HttpLogPersonalDataEraserInterface` that does not also implement `HttpLogActorEraserInterface` makes the erasure of an
+actor subject fail with a `LogicException` (never a silent skip); with the default eraser nothing changes.
+
+### `feature`, `path_template` and `actor` columns (opt-in)
+
+Nothing changes until you set `nowo_http_log.row_keys.columns: true` (with a usage channel enabled): without it the
+columns are not mapped and no migration is needed. When you do, the entry table gains three nullable columns and two
+indexes:
+
+- `feature` (`VARCHAR(64)`): the host's feature label of an outbound call or a named-channel request (`tasks.sync`),
+  indexed on `(feature, created_at)` for grouping;
+- `path_template` (`VARCHAR(255)`): the host's own template of the path (`/api/v1/boards/{id}`). The `path` column keeps
+  the bundle's template as before;
+- `actor` (`VARCHAR(64)`): the id of the user the call was made for or by, **only** on a channel with `actor: true`
+  (`outbound.actor`, `channels.<name>.actor`; both default to `false`), indexed on `(actor, created_at)` for the GDPR
+  erasure and export. This is personal data: read [USAGE](USAGE.md#personal-data-the-actor) before you enable it.
+
+Deploy the migration **before** the configuration (with the columns mapped and not migrated, every write and read of
+the log fails). Generate it with `php bin/console doctrine:migrations:diff`, or apply the SQL (default names; add your
+`doctrine.table_prefix` / `table_name_prefix`; the MySQL / MariaDB variant gives the columns the exact-match collation of
+the identifier columns, on MariaDB use `utf8mb4_nopad_bin` instead of `utf8mb4_0900_bin`):
+
+<!-- row-keys-ddl:mysql -->
+```sql
+ALTER TABLE nowo_http_log_entry ADD feature VARCHAR(64) CHARACTER SET utf8mb4 COLLATE `utf8mb4_0900_bin` DEFAULT NULL, ADD path_template VARCHAR(255) CHARACTER SET utf8mb4 COLLATE `utf8mb4_0900_bin` DEFAULT NULL, ADD actor VARCHAR(64) CHARACTER SET utf8mb4 COLLATE `utf8mb4_0900_bin` DEFAULT NULL;
+CREATE INDEX idx_http_log_feature ON nowo_http_log_entry (feature, created_at);
+CREATE INDEX idx_http_log_actor ON nowo_http_log_entry (actor, created_at);
+```
+
+PostgreSQL (on a large table, run `CREATE INDEX CONCURRENTLY` outside a transaction):
+
+<!-- row-keys-ddl:postgresql -->
+```sql
+ALTER TABLE nowo_http_log_entry ADD feature VARCHAR(64) DEFAULT NULL;
+ALTER TABLE nowo_http_log_entry ADD path_template VARCHAR(255) DEFAULT NULL;
+ALTER TABLE nowo_http_log_entry ADD actor VARCHAR(64) DEFAULT NULL;
+CREATE INDEX idx_http_log_feature ON nowo_http_log_entry (feature, created_at);
+CREATE INDEX idx_http_log_actor ON nowo_http_log_entry (actor, created_at);
+```
+
+SQLite:
+
+<!-- row-keys-ddl:sqlite -->
+```sql
+ALTER TABLE nowo_http_log_entry ADD COLUMN feature VARCHAR(64) DEFAULT NULL;
+ALTER TABLE nowo_http_log_entry ADD COLUMN path_template VARCHAR(255) DEFAULT NULL;
+ALTER TABLE nowo_http_log_entry ADD COLUMN actor VARCHAR(64) DEFAULT NULL;
+CREATE INDEX idx_http_log_feature ON nowo_http_log_entry (feature, created_at);
+CREATE INDEX idx_http_log_actor ON nowo_http_log_entry (actor, created_at);
+```
+
+Existing rows keep `NULL`. Once mapped, the admin list gains exact-match `feature` / `actor` filters, the entry page
+shows the three keys, and the CSV / JSON exports append `feature`, `pathTemplate` and `actor` as their last columns.
+Then give the keys (see [USAGE](USAGE.md#feature-path-template-and-actor-130)):
+
+```yaml
+# config/packages/nowo_http_log.yaml
+nowo_http_log:
+    row_keys:
+        columns: true
+    outbound:
+        actor: true          # optional, personal data
+    channels:
+        api:
+            actor: true      # optional, personal data
+```
 
 ## To 1.29.0
 

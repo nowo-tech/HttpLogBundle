@@ -20,6 +20,7 @@ use Nowo\HttpLogBundle\Doctrine\CorrelationColumnsListener;
 use Nowo\HttpLogBundle\Doctrine\ErrorCodeColumnListener;
 use Nowo\HttpLogBundle\Doctrine\ExactColumnsCollationListener;
 use Nowo\HttpLogBundle\Doctrine\PathPrefixColumnListener;
+use Nowo\HttpLogBundle\Doctrine\RowKeysColumnsListener;
 use Nowo\HttpLogBundle\Doctrine\TablePrefixListener;
 use Nowo\HttpLogBundle\Doctrine\UsageColumnsListener;
 use Nowo\HttpLogBundle\Entity\HttpLogEntry;
@@ -64,6 +65,8 @@ final readonly class UsageTestDatabase implements ManagerRegistry
         bool $errorCode = false,
         // 1.27 correlation.columns (maps correlation_id and upstream_id)
         bool $correlation = false,
+        // 1.30 row_keys.columns (maps feature, path_template and actor)
+        bool $rowKeys = false,
     ) {
         $events             = new EventManager();
         $this->rollupTables = RollupTables::fromPrefixes($tablePrefix, $tableNamePrefix);
@@ -81,6 +84,9 @@ final readonly class UsageTestDatabase implements ManagerRegistry
         }
         if ($correlation) {
             $events->addEventListener(Events::loadClassMetadata, new CorrelationColumnsListener());
+        }
+        if ($rowKeys) {
+            $events->addEventListener(Events::loadClassMetadata, new RowKeysColumnsListener());
         }
         if ($pathPrefix) {
             $events->addEventListener(Events::loadClassMetadata, new PathPrefixColumnListener());

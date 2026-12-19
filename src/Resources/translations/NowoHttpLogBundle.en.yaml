@@ -13,6 +13,9 @@ admin.column.client_ip: Client IP
 admin.field.request_id: Request ID
 admin.field.correlation_id: 'Correlation ID'
 admin.field.upstream_id: 'Upstream ID'
+admin.field.feature: 'Feature'
+admin.field.path_template: 'Path template'
+admin.field.actor: 'Actor (user ID)'
 admin.field.url: URL
 admin.field.route: Route
 admin.field.user: User
@@ -69,6 +72,8 @@ filter.provider: 'Provider'
 filter.error_code: 'Error code'
 filter.correlation_id: 'Correlation ID'
 filter.upstream_id: 'Upstream ID'
+filter.feature: 'Feature'
+filter.actor: 'Actor (user ID)'
 filter.tenant_key: 'Tenant'
 filter.project_key: 'Project'
 filter.credential_kind: 'Credential kind'

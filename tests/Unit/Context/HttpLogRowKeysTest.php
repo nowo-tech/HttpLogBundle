@@ -1,0 +1,181 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Nowo\HttpLogBundle\Tests\Unit\Context;
+
+use Nowo\HttpLogBundle\Context\HttpLogContext;
+use Nowo\HttpLogBundle\Context\HttpLogFrame;
+use Nowo\HttpLogBundle\Context\HttpLogRowKeys;
+use Nowo\HttpLogBundle\Correlation\CorrelationIds;
+use Nowo\HttpLogBundle\Tests\Support\MutableCorrelationIdProvider;
+use Nowo\HttpLogBundle\Usage\UsageFieldGuard;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+use RuntimeException;
+use Stringable;
+
+use function str_repeat;
+
+/**
+ * 1.30 (Beacon spec 223 HL-2): the row keys a host gives a usage row, their rules, and their scope on the context's
+ * frame stack (worker safe: popped in `finally`, emptied by `kernel.reset`).
+ */
+final class HttpLogRowKeysTest extends TestCase
+{
+    /** @return iterable<string, array{0: mixed, 1: string|null}> */
+    public static function features(): iterable
+    {
+        yield 'dotted' => ['tasks.sync', 'tasks.sync'];
+        yield 'colon and dash' => ['Mcp:tools-call_2', 'Mcp:tools-call_2'];
+        yield 'longest' => ['a' . str_repeat('b', 63), 'a' . str_repeat('b', 63)];
+        yield 'too long' => ['a' . str_repeat('b', 64), null];
+        yield 'leading digit' => ['1tasks', null];
+        yield 'space' => ['tasks sync', null];
+        yield 'CRLF' => ["tasks\r\nsync", null];
+        yield 'NUL' => ["tasks\0", null];
+        yield 'trailing newline' => ["tasks\n", null];
+        yield 'markup' => ['<b>', null];
+        yield 'unicode' => ['tâches', null];
+        yield 'empty' => ['', null];
+        yield 'not a string' => [42, null];
+    }
+
+    #[Test]
+    #[DataProvider('features')]
+    public function featureRule(mixed $value, ?string $expected): void
+    {
+        self::assertSame($expected, UsageFieldGuard::feature($value));
+    }
+
+    /** @return iterable<string, array{0: mixed, 1: string|null}> */
+    public static function templates(): iterable
+    {
+        yield 'root' => ['/', '/'];
+        yield 'placeholders' => ['/api/v1/boards/{id}/cards/{card_id}', '/api/v1/boards/{id}/cards/{card_id}'];
+        yield 'words' => ['/oauth2/token', '/oauth2/token'];
+        yield 'numeric id' => ['/api/v1/boards/42', null];
+        yield 'uuid' => ['/boards/0b3c2d4e-1111-4222-8333-944455556666', null];
+        yield 'hash' => ['/files/d41d8cd98f00b204e9800998ecf8427e', null];
+        yield 'query string' => ['/boards/{id}?token=x', null];
+        yield 'fragment' => ['/boards#x', null];
+        yield 'encoded' => ['/files/%2e%2e', null];
+        yield 'email' => ['/users/ana@example.com', null];
+        yield 'empty segment' => ['/boards//cards', null];
+        yield 'trailing slash' => ['/boards/', null];
+        yield 'relative' => ['boards/{id}', null];
+        yield 'absolute URL' => ['https://api.example.com/boards', null];
+        yield 'control character' => ["/boards\n/x", null];
+        yield 'bad placeholder' => ['/boards/{1d}', null];
+        yield 'seventeen segments' => [str_repeat('/a', 17), null];
+        yield 'sixteen segments' => [str_repeat('/a', 16), str_repeat('/a', 16)];
+        yield 'too long' => ['/' . str_repeat('abcdefghijklmnopqrstuvwxyzabcdef/', 8), null];
+        yield 'empty' => ['', null];
+        yield 'not a string' => [['/boards'], null];
+    }
+
+    #[Test]
+    #[DataProvider('templates')]
+    public function pathTemplateRule(mixed $value, ?string $expected): void
+    {
+        self::assertSame($expected, UsageFieldGuard::pathTemplate($value));
+    }
+
+    /** @return iterable<string, array{0: mixed, 1: string|null}> */
+    public static function actors(): iterable
+    {
+        yield 'integer' => [42, '42'];
+        yield 'zero' => [0, null];
+        yield 'negative' => [-1, null];
+        yield 'numeric string' => ['42', '42'];
+        yield 'uuid' => ['0b3c2d4e-1111-4222-8333-944455556666', '0b3c2d4e-1111-4222-8333-944455556666'];
+        yield 'longest' => [str_repeat('1', 64), str_repeat('1', 64)];
+        yield 'too long' => [str_repeat('1', 65), null];
+        yield 'email' => ['ana@example.com', null];
+        yield 'bearer' => ['Bearer abc', null];
+        yield 'leading dash' => ['-1', null];
+        yield 'NUL' => ["42\0", null];
+        yield 'newline' => ["42\n", null];
+        yield 'empty' => ['', null];
+        yield 'float' => [4.2, null];
+        yield 'stringable' => [new class implements Stringable {
+            public function __toString(): string
+            {
+                return 'u-7';
+            }
+        }, 'u-7'];
+    }
+
+    #[Test]
+    #[DataProvider('actors')]
+    public function actorRule(mixed $value, ?string $expected): void
+    {
+        self::assertSame($expected, UsageFieldGuard::actor($value));
+    }
+
+    #[Test]
+    public function keysAreGuardedMergedAndReadFromAnOption(): void
+    {
+        $keys = new HttpLogRowKeys('tasks.sync', '/boards/42', 'ana@example.com');
+        self::assertSame(['tasks.sync', null, null], [$keys->feature, $keys->pathTemplate, $keys->actor]);
+        self::assertFalse($keys->isEmpty());
+        self::assertTrue((new HttpLogRowKeys())->isEmpty());
+
+        $merged = (new HttpLogRowKeys(actor: 7))->over(new HttpLogRowKeys('tasks.sync', '/boards', 42));
+        self::assertSame(['tasks.sync', '/boards', '7'], [$merged->feature, $merged->pathTemplate, $merged->actor]);
+        self::assertSame($keys, $keys->over(null));
+
+        $option = HttpLogRowKeys::fromOption(['feature' => 'tasks.pull', 'path_template' => '/items/{id}', 'actor' => 42, 'tenant_key' => 'ignored']);
+        self::assertSame(['tasks.pull', '/items/{id}', '42'], [$option->feature, $option->pathTemplate, $option->actor]);
+        self::assertTrue(HttpLogRowKeys::fromOption('feature=x')->isEmpty());
+        self::assertTrue(HttpLogRowKeys::fromOption(['feature' => ['x'], 'actor' => 4.2])->isEmpty());
+    }
+
+    #[Test]
+    public function theScopeNestsAndIsAlwaysPopped(): void
+    {
+        $context = new HttpLogContext();
+        $context->runFrame(new HttpLogFrame('org-1', 'p-1', 'msg-1'), static function () use ($context): void {
+            $context->runWithRowKeys(new HttpLogRowKeys('tasks.sync', actor: 42), static function () use ($context): void {
+                $frame = $context->current();
+                self::assertSame(['org-1', 'p-1', 'msg-1'], [$frame->tenantKey, $frame->projectKey, $frame->messengerMessageId]);
+                self::assertSame('tasks.sync', $frame->rowKeys?->feature);
+
+                $context->runWithRowKeys(new HttpLogRowKeys(feature: 'tasks.pull'), static function () use ($context): void {
+                    self::assertSame('tasks.pull', $context->current()->rowKeys?->feature);
+                    self::assertSame('42', $context->current()->rowKeys?->actor, 'an inner null keeps the outer actor');
+                });
+
+                // run() for another tenant keeps the scope's keys
+                $context->run('org-2', static function () use ($context): void {
+                    self::assertSame('org-2', $context->current()->tenantKey);
+                    self::assertSame('42', $context->current()->rowKeys?->actor);
+                });
+            });
+            self::assertNull($context->current()->rowKeys);
+        });
+
+        try {
+            $context->runWithRowKeys(new HttpLogRowKeys(actor: 42), static fn (): never => throw new RuntimeException('boom'));
+        } catch (RuntimeException) {
+            // expected
+        }
+        self::assertSame(0, $context->depth());
+        self::assertNull($context->current()->rowKeys);
+    }
+
+    #[Test]
+    public function aResetDropsAPushedScopeAndTheCorrelationFillKeepsTheKeys(): void
+    {
+        $provider = new MutableCorrelationIdProvider('corr-1');
+        $context  = new HttpLogContext(new CorrelationIds($provider));
+        $context->push(new HttpLogFrame('org-1', rowKeys: new HttpLogRowKeys(actor: 42)));
+
+        self::assertSame('corr-1', $context->current()->correlationId);
+        self::assertSame('42', $context->current()->rowKeys?->actor);
+
+        $context->reset();
+        self::assertNull($context->current()->rowKeys);
+    }
+}

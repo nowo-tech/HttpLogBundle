@@ -85,6 +85,8 @@ final readonly class AdminPages
         private bool $errorCodeColumn = false,
         // 1.27: correlation.columns maps correlation_id and upstream_id
         private bool $correlationColumns = false,
+        // 1.30: row_keys.columns maps feature, path_template and actor (usage rows)
+        private bool $rowKeyColumns = false,
     ) {
     }
 
@@ -153,6 +155,11 @@ final readonly class AdminPages
             if ($this->errorCodeColumn) {
                 $columns[]                 = new Column('errorCode', $this->label('admin.column.error_code'), priority: 2);
                 $filterFields['errorCode'] = new FilterField('errorCode', width: 'md');
+            }
+            if ($this->rowKeyColumns) {
+                // 1.30: exact match (the form adds the fields with row_keys)
+                $filterFields['feature'] = new FilterField('feature', width: 'md');
+                $filterFields['actor']   = new FilterField('actor', width: 'sm');
             }
         }
 
@@ -311,6 +318,11 @@ final readonly class AdminPages
         $credential = $entry->getCredentialKind() === null ? null : $entry->getCredentialKind() . ($entry->getCredentialId() === null ? '' : ':' . $entry->getCredentialId());
 
         $errorCode = $this->errorCodeColumn ? [new DetailItem($this->label('admin.column.error_code'), $entry->getErrorCode())] : [];
+        $rowKeys   = $this->rowKeyColumns ? [
+            new DetailItem($this->label('admin.field.feature'), $entry->getFeature()),
+            new DetailItem($this->label('admin.field.path_template'), $entry->getPathTemplate()),
+            new DetailItem($this->label('admin.field.actor'), $entry->getActor()),
+        ] : [];
 
         return [
             ...$items,
@@ -325,6 +337,7 @@ final readonly class AdminPages
             new DetailItem($this->label('admin.field.credential'), $credential),
             new DetailItem($this->label('admin.field.messenger_message_id'), $entry->getMessengerMessageId()),
             new DetailItem($this->label('admin.field.external_message_id'), $entry->getExternalMessageId()),
+            ...$rowKeys,
         ];
     }
 

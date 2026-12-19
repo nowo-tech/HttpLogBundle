@@ -95,7 +95,10 @@ final readonly class HttpLogPersonalDataExporter implements HttpLogPersonalDataE
      */
     private function exactRows(HttpLogPersonalDataSubject $subject): Generator
     {
-        $field   = $subject->isClientIp() ? 'clientIp' : 'userIdentifier';
+        if ($subject->isActor() && !$this->repository->hasRowKeyColumns()) {
+            return; // 1.30: no actor is stored while the row-key columns are not mapped
+        }
+        $field   = $subject->field();
         $size    = $this->retentionConfig['purge_batch_size'] ?? Configuration::DEFAULT_PURGE_BATCH_SIZE;
         $size    = is_int($size) && $size > 0 ? $size : Configuration::DEFAULT_PURGE_BATCH_SIZE;
         $afterId = 0;
@@ -162,7 +165,7 @@ final readonly class HttpLogPersonalDataExporter implements HttpLogPersonalDataE
      *
      * @param array<string, int> $newest sort key => id
      *
-     * @return list<array{created_at: string, method: string, scheme: string|null, host: string|null, path: string, route_name: string|null, status_code: int|null, duration_ms: float|null, client_ip: string|null, channel: string|null}>
+     * @return list<array{created_at: string, method: string, scheme: string|null, host: string|null, path: string, route_name: string|null, status_code: int|null, duration_ms: float|null, client_ip: string|null, channel: string|null, feature?: string|null, path_template?: string|null, actor?: string|null}>
      */
     private function entries(array $newest): array
     {
@@ -171,6 +174,11 @@ final readonly class HttpLogPersonalDataExporter implements HttpLogPersonalDataE
         $select = ['e.id AS id', 'e.createdAt AS created_at', 'e.method AS method', 'e.scheme AS scheme', 'e.host AS host', 'e.path AS path', 'e.routeName AS route_name', 'e.statusCode AS status_code', 'e.durationMs AS duration_ms', 'e.clientIp AS client_ip'];
         if ($usage) {
             $select[] = 'e.channel AS channel';
+        }
+        $rowKeys = $this->repository->hasRowKeyColumns();
+        if ($rowKeys) {
+            // 1.30: the row keys of a usage row (the actor is the subject's own id)
+            $select = [...$select, 'e.feature AS feature', 'e.pathTemplate AS path_template', 'e.actor AS actor'];
         }
         foreach (array_chunk($newest, self::READ_CHUNK) as $ids) {
             /** @var list<array<string, mixed>> $rows */
@@ -200,7 +208,11 @@ final readonly class HttpLogPersonalDataExporter implements HttpLogPersonalDataE
                     'duration_ms' => is_numeric($row['duration_ms']) ? (float) $row['duration_ms'] : null,
                     'client_ip'   => $this->stringOrNull($row['client_ip']),
                     'channel'     => $this->stringOrNull($row['channel'] ?? null),
-                ];
+                ] + ($rowKeys ? [
+                    'feature'       => $this->stringOrNull($row['feature'] ?? null),
+                    'path_template' => $this->stringOrNull($row['path_template'] ?? null),
+                    'actor'         => $this->stringOrNull($row['actor'] ?? null),
+                ] : []);
             }
         }
 

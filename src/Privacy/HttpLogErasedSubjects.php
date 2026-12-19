@@ -19,7 +19,7 @@ use function count;
  * The request that performs an erasure is recorded at `kernel.terminate`, and outbound / mailer captures wait in the
  * usage buffer until the same boundary: both run after the erasure and would write the person's identifier or IP
  * again. The erasers remember every erased value here; the web recorder, the named-channel recorder and the usage
- * buffer drop a capture whose user identifier or client IP is one of them, and the web / named-channel capture of the
+ * buffer drop a capture whose user identifier, client IP or (1.30) actor is one of them, and the web / named-channel capture of the
  * current request when a self-service erasure asked for it ({@see dropCurrentRequest()}).
  *
  * Worker mode (FrankenPHP, kernel reset false): the list lives for one boundary only. It is cleared at the start of
@@ -44,6 +44,9 @@ final class HttpLogErasedSubjects implements EventSubscriberInterface, ResetInte
 
     /** @var array<string, true> */
     private array $clientIps = [];
+
+    /** @var array<string, true> */
+    private array $actors = [];
 
     private bool $dropCurrentRequest = false;
 
@@ -70,13 +73,18 @@ final class HttpLogErasedSubjects implements EventSubscriberInterface, ResetInte
 
     public function remember(HttpLogPersonalDataSubject $subject): void
     {
-        if (count($this->userIdentifiers) + count($this->clientIps) >= self::CAPACITY) {
+        if (count($this->userIdentifiers) + count($this->clientIps) + count($this->actors) >= self::CAPACITY) {
             $this->overflow = true;
 
             return;
         }
         if ($subject->isClientIp()) {
             $this->clientIps[$subject->value] = true;
+
+            return;
+        }
+        if ($subject->isActor()) {
+            $this->actors[$subject->value] = true;
 
             return;
         }
@@ -95,25 +103,27 @@ final class HttpLogErasedSubjects implements EventSubscriberInterface, ResetInte
     }
 
     /** True when a capture with these values must not be written (exact, byte-for-byte match). */
-    public function matches(?string $userIdentifier, ?string $clientIp): bool
+    public function matches(?string $userIdentifier, ?string $clientIp, ?string $actor = null): bool
     {
         if ($this->overflow) {
             return true;
         }
 
         return ($userIdentifier !== null && isset($this->userIdentifiers[$userIdentifier]))
-            || ($clientIp !== null && isset($this->clientIps[$clientIp]));
+            || ($clientIp !== null && isset($this->clientIps[$clientIp]))
+            || ($actor !== null && isset($this->actors[$actor]));
     }
 
     public function isEmpty(): bool
     {
-        return $this->userIdentifiers === [] && $this->clientIps === [] && !$this->dropCurrentRequest && !$this->overflow;
+        return $this->userIdentifiers === [] && $this->clientIps === [] && $this->actors === [] && !$this->dropCurrentRequest && !$this->overflow;
     }
 
     public function reset(): void
     {
         $this->userIdentifiers    = [];
         $this->clientIps          = [];
+        $this->actors             = [];
         $this->dropCurrentRequest = false;
         $this->overflow           = false;
     }

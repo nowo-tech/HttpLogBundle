@@ -17,6 +17,7 @@ use Generator;
 use InvalidArgumentException;
 use LogicException;
 use Nowo\HttpLogBundle\Doctrine\ErrorCodeColumnListener;
+use Nowo\HttpLogBundle\Doctrine\RowKeysColumnsListener;
 use Nowo\HttpLogBundle\Entity\HttpLogEntry;
 use Nowo\HttpLogBundle\Rollup\RollupSql;
 use Nowo\HttpLogBundle\Rollup\RollupTables;
@@ -102,8 +103,15 @@ final readonly class HttpLogUsageReader implements HttpLogUsageReaderInterface
         if ($query->errorCode !== null && !$hasErrorCode) {
             throw new LogicException('The error_code column is not mapped: configure nowo_http_log.outbound.providers.<key>.error_code.');
         }
+        $hasRowKeys = $metadata->hasField(RowKeysColumnsListener::FEATURE_FIELD);
+        if (($query->features !== [] || $query->actor !== null) && !$hasRowKeys) {
+            throw new LogicException('The feature / actor columns are not mapped: set nowo_http_log.row_keys.columns: true.');
+        }
         $fields = $hasErrorCode ? [...self::CALL_FIELDS, ErrorCodeColumnListener::FIELD] : self::CALL_FIELDS;
-        $qb     = $connection->createQueryBuilder()
+        if ($hasRowKeys) {
+            $fields = [...$fields, RowKeysColumnsListener::FEATURE_FIELD, RowKeysColumnsListener::PATH_TEMPLATE_FIELD, RowKeysColumnsListener::ACTOR_FIELD];
+        }
+        $qb = $connection->createQueryBuilder()
             ->select(...array_map($column, $fields))
             ->from($metadata->getTableName())
             ->where($column('channel') . ' IS NOT NULL')
@@ -127,6 +135,13 @@ final readonly class HttpLogUsageReader implements HttpLogUsageReaderInterface
         }
         if ($query->errorCode !== null) {
             $qb->andWhere(RollupSql::exact($platform, $column(ErrorCodeColumnListener::FIELD), ':errorCode'))->setParameter('errorCode', $query->errorCode);
+        }
+        if ($hasRowKeys) {
+            // 1.30: byte-exact like the other identifiers
+            $this->in($qb, $column(RowKeysColumnsListener::FEATURE_FIELD), $query->features, 'features', $platform);
+            if ($query->actor !== null) {
+                $qb->andWhere(RollupSql::exact($platform, $column(RowKeysColumnsListener::ACTOR_FIELD), ':actor'))->setParameter('actor', $query->actor);
+            }
         }
         if ($cursor !== null) {
             $qb->andWhere($column('id') . ' < :cursor')->setParameter('cursor', (int) $cursor);
@@ -342,6 +357,9 @@ final readonly class HttpLogUsageReader implements HttpLogUsageReaderInterface
             $this->str($row['externalMessageId']),
             new DateTimeImmutable((string) $row['createdAt']),
             $this->str($row['errorCode'] ?? null),
+            $this->str($row['feature'] ?? null),
+            $this->str($row['pathTemplate'] ?? null),
+            $this->str($row['actor'] ?? null),
         );
     }
 

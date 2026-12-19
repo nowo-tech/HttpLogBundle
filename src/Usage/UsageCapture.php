@@ -52,6 +52,9 @@ final readonly class UsageCapture
     public ?string $credentialId;
     public ?string $correlationId;
     public ?string $upstreamId;
+    public ?string $feature;
+    public ?string $pathTemplate;
+    public ?string $actor;
 
     /**
      * @param string $channel `outbound`, `mailer` or a named inbound channel (lower-case, at most 16 characters);
@@ -61,6 +64,9 @@ final readonly class UsageCapture
      * @param bool $rollup counted in the daily rollup (HL-1 §9) when the rollup is enabled
      * @param string|null $correlationId 1.27: id of the request / message the call belongs to (an invalid id is dropped)
      * @param string|null $upstreamId 1.27: id sent by a trusted upstream proxy (named inbound channels; an invalid id is dropped)
+     * @param string|null $feature 1.30: host feature label ({@see UsageFieldGuard::feature()}; an invalid one is dropped)
+     * @param string|null $pathTemplate 1.30: host path template ({@see UsageFieldGuard::pathTemplate()}; an invalid one is dropped)
+     * @param string|null $actor 1.30: id of the user (personal data; only from a channel that opts in, an invalid one is dropped)
      *
      * @throws InvalidArgumentException when the channel name is invalid
      */
@@ -93,6 +99,9 @@ final readonly class UsageCapture
         ?string $errorCode = null,
         ?string $correlationId = null,
         ?string $upstreamId = null,
+        ?string $feature = null,
+        ?string $pathTemplate = null,
+        ?string $actor = null,
     ) {
         $validChannel = UsageFieldGuard::channel($channel);
         if ($validChannel === null || ($validChannel === HttpLogChannel::WEB && $row)) {
@@ -124,6 +133,9 @@ final readonly class UsageCapture
         $this->credentialId       = UsageFieldGuard::token($credentialId);
         $this->correlationId      = UsageFieldGuard::correlationId($correlationId);
         $this->upstreamId         = UsageFieldGuard::correlationId($upstreamId);
+        $this->feature            = UsageFieldGuard::feature($feature);
+        $this->pathTemplate       = UsageFieldGuard::pathTemplate($pathTemplate);
+        $this->actor              = UsageFieldGuard::actor($actor);
     }
 
     /** Server-generated event id (32 hex): the `request_id` of the row and its dedupe key. */
@@ -142,8 +154,8 @@ final readonly class UsageCapture
     }
 
     /**
-     * Messenger payload: the allowlisted fields only. The 1.16 keys (route, IP, user, credential, `row`, `rollup`) are
-     * added only when they carry something, so a 1.15 capture keeps its 1.15 payload.
+     * Messenger payload: the allowlisted fields only. The 1.16 keys (route, IP, user, credential, `row`, `rollup`) and
+     * later ones (error code, correlation ids, 1.30 row keys) are added only when they carry something, so a 1.15 capture keeps its 1.15 payload.
      *
      * @return array<string, bool|float|int|string|null>
      */
@@ -178,6 +190,9 @@ final readonly class UsageCapture
             'errorCode'      => $this->errorCode,
             'correlationId'  => $this->correlationId,
             'upstreamId'     => $this->upstreamId,
+            'feature'        => $this->feature,
+            'pathTemplate'   => $this->pathTemplate,
+            'actor'          => $this->actor,
         ];
         foreach ($optional as $key => $value) {
             if ($value !== null) {
@@ -244,6 +259,9 @@ final readonly class UsageCapture
             errorCode: self::string($data['errorCode'] ?? null),
             correlationId: self::string($data['correlationId'] ?? null),
             upstreamId: self::string($data['upstreamId'] ?? null),
+            feature: self::string($data['feature'] ?? null),
+            pathTemplate: self::string($data['pathTemplate'] ?? null),
+            actor: self::string($data['actor'] ?? null),
         );
     }
 

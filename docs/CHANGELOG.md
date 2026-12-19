@@ -63,6 +63,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Feature, path template and actor on usage rows (1.30.0, opt-in).** `row_keys.columns: true` maps three nullable columns on the usage rows (outbound calls and named inbound channels): `feature` (a host label such as `tasks.sync`, indexed with `created_at` for grouping), `path_template` (the host's own template such as `/api/v1/boards/{id}`; `path` keeps the bundle's template) and `actor` (the user id). Off by default: no mapping, no migration, nothing stored. Migration DDL per platform in docs/UPGRADING.md.
+- Hosts give the keys per call (`extra.nowo_http_log.feature` / `path_template` / `actor` of an outbound request), per scope (`HttpLogRowKeysContextInterface::runWithRowKeys(new HttpLogRowKeys(...), fn () => ...)`, a public alias of `HttpLogContext`, popped in `finally` and emptied by `kernel.reset`, worker safe) or, for a named channel, from the request-context resolver (`HttpLogRequestContext::$feature`, `$pathTemplate`, `$actor`); a named channel's feature and actor also apply to the outbound calls of its request.
+- **The actor is personal data, opt-in per channel**: `outbound.actor` and `channels.<name>.actor` (both `false`; either without `row_keys.columns` fails the build). It is stored only on per-call rows, never in a count-only rollup event. It is covered by the GDPR ports: `HttpLogPersonalDataSubject::fromActor()`, `HttpLogActorEraserInterface` (`countByActor()` / `deleteByActor()`, implemented by the default eraser, exact match, batched), `HttpLogPersonalDataErasure` and the exporter (entries also carry `feature`, `path_template` and `actor`), the in-request skip list (LY-L2) and, while a channel stores it, the default UserKit subject resolver (the user's `getId()`). Rows with an actor are purged by their channel's `retention_days` like every row.
+- Read API: `UsageCall::$feature`, `$pathTemplate`, `$actor`; `CallQuery::withFeatures()` and `withActor()` (byte-exact, inside the query's tenant scope). Admin: exact `feature` / `actor` filters, entry fields and the last three export columns while the columns are mapped. Seven translations.
+- Rules (`UsageFieldGuard`): feature `^[A-Za-z][A-Za-z0-9_.:-]{0,63}$`; path template at most 255 characters and 16 segments of words or `{name}` placeholders (ids, UUIDs, hashes, e-mail addresses, encoded characters, query strings and fragments are rejected); actor a positive integer or 1 to 64 of `A-Z a-z 0-9 . _ : -` (never an e-mail address). An invalid value is dropped, never truncated; a resolver value that matches a credential of the request is dropped with a warning that never holds the value.
+
 ## [1.29.0] - 2026-12-16
 
 ### Added
