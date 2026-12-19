@@ -617,7 +617,8 @@ channels; never web or mailer rows). Nothing changes while `columns` is `false`.
 The actor is stored only by a channel that opts in: [`outbound.actor`](#outbound) and
 [`channels.<name>.actor`](#channels). Either without `columns: true` (and an enabled usage channel) fails the build. The
 actor must be a user id unique across tenants (erasure and export match it globally); a host eraser aliased to
-`HttpLogPersonalDataEraserInterface` must also implement `HttpLogActorEraserInterface` while an actor option is on.
+`HttpLogPersonalDataEraserInterface` (or a decorator of it) must also implement `HttpLogActorEraserInterface` while
+`columns` is mapped, even with every actor option off (the build fails otherwise).
 
 ```yaml
 nowo_http_log:

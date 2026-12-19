@@ -534,8 +534,9 @@ For a response with status >= 400 and a JSON body of at most 16 KiB the values a
 value, or an integer (at most 5 per array, with the `prefix`), is kept when it is 1–64 characters of `A-Z a-z 0-9 _ . : -`
 and does not have the shape of an identifier or a credential: a run of 10 or more digits, a run of 16 or more hex
 digits, a run of 20 or more letters and digits that mixes upper case, lower case and digits, an IP address, a value
-with two or more dots (host names, tokens), a UUID, or a well-known secret prefix (`eyJ`, `sk_`, `rk_`, `pk_live`,
-`ghp_`, `gho_`, `xox`, `AKIA`, `AIza`). Any other value (a sentence, an e-mail address, an object, a boolean) is
+with two or more dots (host names, tokens), a UUID, or a well-known secret prefix (`eyJ`, `AIza`, `xoxb-` and the other
+Slack prefixes, `AKIA` / `ASIA` followed by 16 upper-case letters or digits, and in any case `sk_`, `rk_`, `pk_live`,
+`pk_test`, `whsec_`, `ghp_`, `gho_`, `ghs_`, `ghu_`, `ghr_`, `github_pat_`, `glpat-`). Any other value (a sentence, an e-mail address, an object, a boolean) is
 stored as `unknown`. Values are joined by `,` (at most 8 values, 128 bytes), so
 `{"error":"invalid_client","error_codes":[7000215]}` is stored as `invalid_client,ERR7000215`. `error_description`,
 `message` and everything else that is not at a configured path have no way to travel in, and the body itself is never
@@ -628,7 +629,7 @@ channels; never web or mailer rows) can carry three keys the host gives:
 
 | Key | Column | Rule (anything else is dropped, never truncated) |
 |---|---|---|
-| `feature` | `feature` | A label of the host feature that made the call: `^[A-Za-z][A-Za-z0-9_.:-]{0,63}$` (`tasks.sync`, `billing:charge`). Credential shapes are rejected: a part starting like a known key or a JWT (`eyJ`, `sk_`, `ghp_`, `xox`, `AKIA`…), 10+ digits, 16+ hex characters with a digit, or a run of 16+ letters and digits that looks random (4+ upper- and 4+ lower-case letters, or 4+ digits among letters). |
+| `feature` | `feature` | A label of the host feature that made the call: `^[A-Za-z][A-Za-z0-9_.:-]{0,63}$` (`tasks.sync`, `billing:charge`). Credential shapes are rejected: a known key or JWT prefix at the start or after `-` `_` `.` `:` `/` (`eyJ`, `AIza`, `xoxb-`, `AKIA`/`ASIA` + 16 upper-case letters or digits, and in any case `sk_`, `rk_`, `pk_live`, `pk_test`, `whsec_`, `ghp_`, `github_pat_`, `glpat-`…), 10+ digits, 16+ hex characters with a digit, or a run of 16+ letters and digits that looks random (4+ upper- and 4+ lower-case letters with a digit or with 3+ single lower-case letters between capitals, or 4+ digits among letters). Ordinary words and camelCase (`asia.sync`, `ImportBoardsFromClickUp`) pass. |
 | `path_template` | `path_template` | The host's own template of the path: starts with `/`, at most 255 characters and 16 segments, each a word (letters, `_ . -`, at most two trailing digits: `v1`, `oauth2`) or a `{name}` placeholder. Rejected: numeric ids, UUIDs, hashes, e-mail addresses, encoded characters, query strings, fragments and segments with the credential shapes of `feature`. This is a guard, not a proof: pass your route template, never the requested path. `path` keeps the bundle's template. |
 | `actor` | `actor` | The id of the user the call was made by or for: a positive integer, or 1 to 64 of `A-Z a-z 0-9 . _ : -` (a UUID, a ULID). E-mail addresses do not fit and values starting like a known key or a JWT are rejected; other random ids are accepted, so pass the user's id, never a credential. Stored **only** on a channel with `actor: true`: see [Personal data: the actor](#personal-data-the-actor). |
 
@@ -682,8 +683,8 @@ work. It is off by default and stored only by a channel that opts in (`outbound.
   with the erased actor are dropped. With the UserKit bridge, the default subject resolver adds the user's `getId()`
   while the row-key columns are mapped (also after the `actor` options are switched off, so earlier rows stay
   erasable); a custom resolver must return `fromActor()` itself. A host eraser aliased to
-  `HttpLogPersonalDataEraserInterface` must also implement `HttpLogActorEraserInterface` while a channel stores the
-  actor: the build fails otherwise.
+  `HttpLogPersonalDataEraserInterface` (or a decorator of it) must also implement `HttpLogActorEraserInterface` while
+  the row-key columns are mapped, even with every `actor` option off: the build fails otherwise.
 - **Export**: `HttpLogPersonalDataExporterInterface::export(HttpLogPersonalDataSubject::fromActor($id))` returns the
   rows of that actor, each with its own `actor`, `feature` and `path_template`, and **without client IP** (`client_ip`
   is null, no `client_ip_windows`): the actor tags calls a person caused, which another person's address may have made.

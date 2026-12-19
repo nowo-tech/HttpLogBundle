@@ -106,7 +106,13 @@ arguments, `UsageCapture`, `UsageCall` and `HttpLogFrame` gain trailing optional
 beside the existing ones (`HttpLogRowKeysContextInterface`, `HttpLogActorEraserInterface`), so implementations of
 `HttpLogContextInterface` and `HttpLogPersonalDataEraserInterface` keep working. A host's own
 `HttpLogPersonalDataEraserInterface` that does not also implement `HttpLogActorEraserInterface` makes the erasure of an
-actor subject fail with a `LogicException` (never a silent skip); with the default eraser nothing changes.
+actor subject fail with a `LogicException` (never a silent skip); with the default eraser nothing changes. Once
+`row_keys.columns` is mapped (even only for `feature` / `path_template`), such an eraser, or a decorator of the eraser
+without the port, **fails the build**: implement `HttpLogActorEraserInterface` (`countByActor()` / `deleteByActor()`)
+before you enable the columns.
+
+The `error_code` secret-prefix list gains `whsec_`, `github_pat_`, `glpat-` and `ASIA`: provider codes starting with
+them are now stored as `unknown`.
 
 ### `feature`, `path_template` and `actor` columns (opt-in)
 

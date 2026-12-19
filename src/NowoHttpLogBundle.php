@@ -30,8 +30,8 @@ final class NowoHttpLogBundle extends Bundle
         $container->addCompilerPass(new HttpLogCommitTrackingPass(), PassConfig::TYPE_BEFORE_OPTIMIZATION, 5);
         // 1.24 (DDD host): doctrine.entity_manager must be the only manager that maps the entries.
         $container->addCompilerPass(new HttpLogEntityManagerPass());
-        // 1.30: a host eraser must erase actors while a channel stores them.
-        $container->addCompilerPass(new ActorEraserPass());
+        // 1.30: a host eraser must erase actors while the actor column is mapped (after decorators are resolved).
+        $container->addCompilerPass(new ActorEraserPass(), PassConfig::TYPE_BEFORE_REMOVING);
     }
 
     public function getContainerExtension(): ExtensionInterface

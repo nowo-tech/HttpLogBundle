@@ -49,6 +49,15 @@ final class HttpLogRowKeysTest extends TestCase
         yield 'random mixed case' => ['AbCdEfGhIjKlMnOp', null];
         yield 'random letters and digits' => ['a1b2c3d4efghijkl', null];
         yield 'camelCase word' => ['tasks.syncOrganizationMembers', 'tasks.syncOrganizationMembers'];
+        // ZND-v-I1: ordinary words and camelCase pass
+        yield 'asia label' => ['asia.sync', 'asia.sync'];
+        yield 'asia code' => ['asia_region_unavailable', 'asia_region_unavailable'];
+        yield 'camelCase with four capitals' => ['ImportBoardsFromClickUp', 'ImportBoardsFromClickUp'];
+        yield 'AWS key id' => ['AKIA' . str_repeat('A1B2', 4), null];
+        // ZND-v-I2: a key prefix after any separator
+        yield 'key prefix after a dash' => ['tasks-sk_live_' . str_repeat('x', 8), null];
+        yield 'AWS key id after a dash' => ['x-ASIA' . str_repeat('Z9', 8), null];
+        yield 'GitLab token after a dash' => ['a-glpat-' . str_repeat('x', 8), null];
     }
 
     #[Test]
@@ -86,6 +95,9 @@ final class HttpLogRowKeysTest extends TestCase
         yield 'base62 share token' => ['/share/AbCdEfGhIjKlMnOpQrStUv', null];
         yield 'key prefix segment' => ['/hooks/sk_live_' . str_repeat('x', 20), null];
         yield 'camelCase segment' => ['/api/organizationMemberships/{id}', '/api/organizationMemberships/{id}'];
+        yield 'asia segment' => ['/regions/asia', '/regions/asia'];
+        yield 'camelCase segment with four capitals' => ['/api/v1/listBoardsByOwnerName', '/api/v1/listBoardsByOwnerName'];
+        yield 'key prefix after an underscore' => ['/hooks/x_ghp_' . str_repeat('a', 8), null];
     }
 
     #[Test]
@@ -116,6 +128,9 @@ final class HttpLogRowKeysTest extends TestCase
         yield 'GitHub token' => ['ghp_' . str_repeat('A1', 18), null];
         yield 'JWT' => ['eyJhbGciOiJIUzI1NiJ9', null];
         yield 'ULID' => ['01ARZ3NDEKTSV4RRFFQ69G5FAV', '01ARZ3NDEKTSV4RRFFQ69G5FAV'];
+        yield 'GitHub token after a dash' => ['x-ghp_' . str_repeat('A1', 8), null];
+        yield 'GitHub token after a colon' => ['1:ghp_' . str_repeat('A1', 8), null];
+        yield 'asia id' => ['asia-42', 'asia-42'];
         yield 'stringable' => [new class implements Stringable {
             public function __toString(): string
             {

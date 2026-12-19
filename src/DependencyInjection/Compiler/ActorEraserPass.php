@@ -19,9 +19,11 @@ use function is_subclass_of;
 use function sprintf;
 
 /**
- * 1.30 (HL-2): while a channel stores the actor, the eraser the erasure port uses must also erase actors. A host that
- * aliases {@see HttpLogPersonalDataEraserInterface} to its own class without {@see HttpLogActorEraserInterface} would
- * otherwise learn it only at the first erasure (a `LogicException`). A class the container cannot name is not checked.
+ * 1.30 (HL-2): while the row-key columns are mapped (the actor column exists and the UserKit resolver erases actor
+ * subjects), the eraser the erasure port uses must also erase actors. A host that aliases
+ * {@see HttpLogPersonalDataEraserInterface} to its own class without {@see HttpLogActorEraserInterface} would otherwise
+ * learn it only at an erasure (a `LogicException`). Registered before the removing passes, so decorators are resolved
+ * and the outermost class is checked; a class the container cannot name (factory without class) is not checked.
  */
 final class ActorEraserPass implements CompilerPassInterface
 {
@@ -37,6 +39,6 @@ final class ActorEraserPass implements CompilerPassInterface
             return;
         }
 
-        throw new InvalidArgumentException(sprintf('%s is aliased to %s, which does not implement %s, but nowo_http_log.%s stores the actor: implement it so actor rows can be erased.', HttpLogPersonalDataEraserInterface::class, $class, HttpLogActorEraserInterface::class, is_array($channels) ? implode(', nowo_http_log.', $channels) : 'row_keys'));
+        throw new InvalidArgumentException(sprintf('%s is aliased to %s, which does not implement %s, but the actor column is mapped (nowo_http_log.%s): implement it so actor rows can be erased.', HttpLogPersonalDataEraserInterface::class, $class, HttpLogActorEraserInterface::class, is_array($channels) ? implode(', nowo_http_log.', $channels) : 'row_keys'));
     }
 }

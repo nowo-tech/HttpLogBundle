@@ -37,6 +37,7 @@ final class RowKeysExtensionTest extends TestCase
 
         $container = $this->load(['outbound' => ['enabled' => true]]);
         self::assertFalse($this->registered($container));
+        self::assertFalse($container->hasParameter(NowoHttpLogExtension::ACTOR_CHANNELS_PARAMETER));
         self::assertFalse($container->getDefinition(OutboundCapturePolicy::class)->getArgument(7));
         self::assertSame(HttpLogContext::class, (string) $container->getAlias(HttpLogRowKeysContextInterface::class));
         self::assertTrue($container->getAlias(HttpLogRowKeysContextInterface::class)->isPublic());
@@ -56,7 +57,7 @@ final class RowKeysExtensionTest extends TestCase
         self::assertSame([['event' => 'loadClassMetadata', 'priority' => 100]], $container->getDefinition(RowKeysColumnsListener::class)->getTag('doctrine.event_listener'));
         self::assertTrue($container->getDefinition(OutboundCapturePolicy::class)->getArgument(7));
         self::assertTrue($container->getDefinition(UserIdentifierSubjectResolver::class)->getArgument('$actorSubjects'));
-        self::assertSame(['outbound.actor', 'channels.api.actor'], $container->getParameter(NowoHttpLogExtension::ACTOR_CHANNELS_PARAMETER));
+        self::assertSame(['row_keys.columns', 'outbound.actor', 'channels.api.actor'], $container->getParameter(NowoHttpLogExtension::ACTOR_CHANNELS_PARAMETER));
     }
 
     /** ZND-L2: actor rows written earlier stay erasable and exportable once the actor options are off. */
@@ -66,7 +67,8 @@ final class RowKeysExtensionTest extends TestCase
         $container = $this->load(['row_keys' => ['columns' => true], 'outbound' => ['enabled' => true]]);
 
         self::assertTrue($container->getDefinition(UserIdentifierSubjectResolver::class)->getArgument('$actorSubjects'));
-        self::assertFalse($container->hasParameter(NowoHttpLogExtension::ACTOR_CHANNELS_PARAMETER));
+        // ZND-v-L1: the eraser check runs whenever the resolver adds actor subjects
+        self::assertSame(['row_keys.columns'], $container->getParameter(NowoHttpLogExtension::ACTOR_CHANNELS_PARAMETER));
     }
 
     #[Test]
