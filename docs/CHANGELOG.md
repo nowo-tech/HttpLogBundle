@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[1.30.0] - 2026-12-19](#1300---2026-12-19)
 - [[1.29.0] - 2026-12-16](#1290---2026-12-16)
 - [[1.28.0] - 2026-12-15](#1280---2026-12-15)
 - [[1.27.0] - 2026-11-28](#1270---2026-11-28)
@@ -63,6 +64,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.30.0] - 2026-12-19
+
 ### Added
 
 - **Feature, path template and actor on usage rows (1.30.0, opt-in).** `row_keys.columns: true` maps three nullable columns on the usage rows (outbound calls and named inbound channels): `feature` (a host label such as `tasks.sync`, indexed with `created_at` for grouping), `path_template` (the host's own template such as `/api/v1/boards/{id}`; `path` keeps the bundle's template) and `actor` (the user id). Off by default: no mapping, no migration, nothing stored. Migration DDL per platform in docs/UPGRADING.md.
@@ -71,6 +74,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Read API: `UsageCall::$feature`, `$pathTemplate`, `$actor`; `CallQuery::withFeatures()` and `withActor()` (byte-exact, inside the query's tenant scope). Admin: exact `feature` / `actor` filters, entry fields and the last three export columns while the columns are mapped. Seven translations.
 - The `error_code` secret-prefix check now also knows `whsec_`, `github_pat_`, `glpat-`, `ASIA`, every Slack family (`xox?-`, `xapp-`): a provider code with one of those prefixes is now stored as `unknown`. `AKIA` / `ASIA` now need 16 more upper-case letters or digits, and `eyJ`, `AIza` and the Slack prefixes are matched case-sensitively, so a few codes that were `unknown` (`akia_x`, `XOX`, `xoxo`) are now kept.
 - Rules (`UsageFieldGuard`): feature `^[A-Za-z][A-Za-z0-9_.:-]{0,63}$`; path template at most 255 characters and 16 segments of words or `{name}` placeholders (ids, UUIDs, hashes, e-mail addresses, encoded characters, query strings and fragments are rejected); actor a positive integer or 1 to 64 of `A-Z a-z 0-9 . _ : -` (e-mail addresses do not fit). Feature and path segments that look like credentials (known key or JWT prefixes, long digit or hex runs, random-looking mixed-case runs) and actors with a known key or JWT prefix are rejected; a heuristic guard, not a proof (random letters-only segments may still pass): hosts pass templates and ids, never secrets. An invalid value is dropped, never truncated; a resolver value that matches a credential of the request is dropped with a warning that never holds the value.
+
+[1.30.0]: https://github.com/nowo-tech/HttpLogBundle/releases/tag/v1.30.0
 
 ## [1.29.0] - 2026-12-16
 
