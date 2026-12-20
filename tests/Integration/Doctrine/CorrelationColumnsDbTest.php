@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\HttpLogBundle\Tests\Integration\Doctrine;
 
 use DateTimeImmutable;
+use Doctrine\DBAL\Schema\Index;
 use Nowo\HttpLogBundle\Doctrine\CorrelationColumnsListener;
 use Nowo\HttpLogBundle\Entity\HttpLogEntry;
 use Nowo\HttpLogBundle\Service\CapturePolicy;
@@ -54,7 +55,7 @@ final class CorrelationColumnsDbTest extends TestCase
 
         try {
             $table   = $db->connection()->createSchemaManager()->introspectTable($db->table());
-            $indexes = array_map(static fn ($index): array => array_map(strtolower(...), $index->getColumns()), $table->getIndexes());
+            $indexes = array_map(static fn (Index $index): array => array_map(strtolower(...), $index->getColumns()), $table->getIndexes());
             self::assertSame(['correlation_id', 'created_at'], $indexes['app_' . CorrelationColumnsListener::INDEX] ?? null);
             self::assertSame(['upstream_id', 'created_at'], $indexes['app_' . CorrelationColumnsListener::UPSTREAM_INDEX] ?? null);
 

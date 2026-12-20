@@ -18,7 +18,7 @@ use function array_column;
 use function str_repeat;
 
 /**
- * 1.30 (Beacon spec 223 HL-2): the feature, path template and actor of an outbound call come from its own
+ * 1.30 (HL-2): the feature, path template and actor of an outbound call come from its own
  * `extra.nowo_http_log` option over the scope of {@see HttpLogRowKeys}; the actor is kept only with `outbound.actor`
  * and only on per-call rows; invalid values (control characters, raw paths, query strings, long values) are dropped.
  */

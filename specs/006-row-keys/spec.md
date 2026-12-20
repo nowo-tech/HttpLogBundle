@@ -3,7 +3,7 @@
 **Package:** `nowo-tech/http-log-bundle`  
 **Namespace:** `Nowo\HttpLogBundle`  
 **Config alias:** `nowo_http_log.row_keys`, `nowo_http_log.outbound.actor`, `nowo_http_log.channels.<name>.actor`  
-**Status:** Implemented (unreleased, planned 1.30.0)  
+**Status:** Implemented (1.30.0; FR-ROWK-007 and FR-ROWK-008 in 1.31.0)  
 **Origin:** symfony-beacon spec 223 block E, item HL-2; owner decision 2026-12-19: the actor is the real user id, opt-in
 per channel, covered by erasure, export and retention
 
@@ -50,17 +50,19 @@ retention purges them like every row. Count-only rollup events never carry the a
 | FR-ROWK-003 | Sources: `extra.nowo_http_log.{feature,path_template,actor}` per call (removed before the inner client), `HttpLogRowKeysContextInterface::runWithRowKeys()` per scope (frame copied from the current one, popped in `finally`, emptied by `kernel.reset`), `HttpLogRequestContext::$feature/$pathTemplate/$actor` per named-channel request (checked by the credential guard; feature and actor propagate to the request's outbound calls). Per-call keys win key by key. |
 | FR-ROWK-004 | The actor is written only with the channel's opt-in, only on per-call rows. |
 | FR-ROWK-005 | GDPR: `HttpLogPersonalDataSubject::TYPE_ACTOR`, `HttpLogActorEraserInterface` (default eraser), `HttpLogPersonalDataErasure` (a host eraser without the port fails with `LogicException`), `ActorEraserPass` (before the removing passes: a host eraser or decorator without the port fails the build while the columns are mapped), the exporter (by actor without client IP; `actor` only in an actor export), `HttpLogErasedSubjects` (actors), `UserIdentifierSubjectResolver` (`getId()` while the columns are mapped). |
+| FR-ROWK-007 | 1.31 (ZND-I2): `HttpLogContext::run()` for a tenant other than the enclosing frame's (non-null) tenant keeps `feature` / `path_template` and drops the actor; the host re-scopes it with `runWithRowKeys()`. |
+| FR-ROWK-008 | 1.31: `messenger.propagate_row_keys` (default `false`, literal boolean, needs the columns): `HttpLogContextMiddleware` adds one `HttpLogRowKeysStamp` with the first `HttpLogContextStamp` (feature, path template, actor only with `outbound.actor`), re-validates it on handle and puts the keys on the handler's frame (actor again only with `outbound.actor`); off, a stamp is ignored. |
 | FR-ROWK-006 | Admin: exact `feature` / `actor` filters (form option `row_keys`), the three keys on the entry page, export columns `feature`, `pathTemplate`, `actor` appended last. Read API: `UsageCall` fields, `CallQuery::withFeatures()` / `withActor()` (`LogicException` while unmapped). |
 
 ## Non-goals
 
 - Keys on web or mailer rows, or in the daily rollup.
-- Propagating the keys through a Messenger transport (the host wraps the handler in `runWithRowKeys()`).
+- Propagating the keys through a Messenger transport by default (opt-in since 1.31, FR-ROWK-008).
 
 ## Success criteria
 
 | ID | Criterion |
 | --- | --- |
-| SC-01 | Unit tests: `HttpLogRowKeysTest`, `OutboundRowKeysTest`, `InboundRowKeysTest`, `ActorSubjectTest`, `RowKeysExtensionTest`, capture / buffer tests; injection-ish input (CR/LF, NUL, over-long values, query strings, e-mail addresses, credential-equal values); 100 % line coverage |
+| SC-01 | Unit tests: `HttpLogRowKeysTest`, `OutboundRowKeysTest`, `InboundRowKeysTest`, `ActorSubjectTest`, `RowKeysExtensionTest`, `MessengerRowKeysTest`, capture / buffer tests; injection-ish input (CR/LF, NUL, over-long values, query strings, e-mail addresses, credential-equal values); 100 % line coverage |
 | SC-02 | Integration: `RowKeysColumnsTest` (mapping, writes, filters, tenant scope, erasure, export, purge), documented DDL leaves no schema diff on SQLite / MySQL / MariaDB / PostgreSQL (`UsageSchemaTest`), exact collation (`ExactCollationTest`), admin pages and export |
 | SC-03 | No change for a host with `row_keys.columns: false` (existing suites unchanged) |

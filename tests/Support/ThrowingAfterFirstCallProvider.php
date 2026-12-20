@@ -19,7 +19,7 @@ final class ThrowingAfterFirstCallProvider implements CorrelationIdProviderInter
     {
     }
 
-    public function current(): ?CorrelationId
+    public function current(): CorrelationId
     {
         if (++$this->calls > 1) {
             throw new RuntimeException('provider failure');

@@ -7,7 +7,7 @@ namespace Nowo\HttpLogBundle\Privacy;
 use InvalidArgumentException;
 
 /**
- * 1.30 (Beacon spec 223 HL-2): count / delete of the usage rows stored for an actor (the user id a host gives a row with
+ * 1.30 (HL-2): count / delete of the usage rows stored for an actor (the user id a host gives a row with
  * `row_keys.columns: true` on a channel with `actor: true`), beside {@see HttpLogPersonalDataEraserInterface} (unchanged,
  * so its implementations keep working). The default eraser implements both; {@see HttpLogPersonalDataErasure} uses this
  * port for {@see HttpLogPersonalDataSubject::fromActor()} subjects.

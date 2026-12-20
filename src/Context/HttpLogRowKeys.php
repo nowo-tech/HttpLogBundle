@@ -10,7 +10,7 @@ use Stringable;
 use function is_array;
 
 /**
- * 1.30 (Beacon spec 223 HL-2): the optional keys a host gives a usage row, stored with `row_keys.columns: true`.
+ * 1.30 (HL-2): the optional keys a host gives a usage row, stored with `row_keys.columns: true`.
  *
  * - `feature`: a short label of the host feature that made or served the call (`tasks.sync`), for grouping;
  * - `pathTemplate`: the host's own template of the path (`/api/v1/boards/{id}`), never the raw path (ids, UUIDs,
@@ -68,6 +68,16 @@ final readonly class HttpLogRowKeys
         }
 
         return new self($this->feature ?? $base->feature, $this->pathTemplate ?? $base->pathTemplate, $this->actor ?? $base->actor);
+    }
+
+    /** 1.31: these keys without the actor; null when nothing is left. */
+    public function withoutActor(): ?self
+    {
+        if ($this->feature === null && $this->pathTemplate === null) {
+            return null;
+        }
+
+        return new self($this->feature, $this->pathTemplate);
     }
 
     public function isEmpty(): bool

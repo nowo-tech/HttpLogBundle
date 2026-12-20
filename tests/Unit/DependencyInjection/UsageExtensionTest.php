@@ -221,7 +221,7 @@ final class UsageExtensionTest extends TestCase
             'providers'           => [],
         ], $config['outbound']);
         self::assertSame(['enabled' => false, 'retention_days' => 30, 'providers' => [], 'rollup' => true], $config['mailer']);
-        self::assertSame(['middleware' => true, 'propagate_tenant' => true], $config['messenger']);
+        self::assertSame(['middleware' => true, 'propagate_tenant' => true, 'propagate_row_keys' => false], $config['messenger']);
     }
 
     #[Test]

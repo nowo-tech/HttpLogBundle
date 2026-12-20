@@ -85,7 +85,7 @@ final class UsageFieldGuard
     /** 1.30 row keys (HL-2). */
     private const FEATURE = '/^[A-Za-z][A-Za-z0-9_.:-]{0,63}\z/';
 
-    private const TEMPLATE_SEGMENT = '/^(?:[A-Za-z][A-Za-z_.-]{0,31}[0-9]{0,2}|\{[A-Za-z_][A-Za-z0-9_]{0,31}\})\z/';
+    private const TEMPLATE_SEGMENT = '/^(?:\.?[A-Za-z][A-Za-z_.-]{0,31}[0-9]{0,2}|\{[A-Za-z_][A-Za-z0-9_]{0,31}\})\z/';
 
     private const ACTOR = '/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}\z/';
 
@@ -377,7 +377,7 @@ final class UsageFieldGuard
 
     /**
      * 1.30: a host-supplied path template (`/api/v1/boards/{id}`), else null. At most 255 characters and 16 segments; each
-     * segment is a `{name}` placeholder or a word (a letter, then letters, `_`, `.`, `-`, at most two trailing digits:
+     * segment is a `{name}` placeholder or a word (1.31: an optional leading `.`, as in `.well-known`; a letter, then letters, `_`, `.`, `-`, at most two trailing digits:
      * `v2`, `boards`, `oauth2`) that is not credential-shaped ({@see self::looksLikeSecret()}). Rejected: numeric ids,
      * UUIDs, hashes, e-mail addresses, encoded characters, a query string or a fragment, known key prefixes and
      * random-looking runs. A guard, not a proof: hosts pass their route template, never the requested path.

@@ -17,7 +17,7 @@ use function array_map;
 use function str_repeat;
 
 /**
- * 1.30 (Beacon spec 223 HL-2): the actor (user id) is a GDPR subject like the user identifier and the client IP.
+ * 1.30 (HL-2): the actor (user id) is a GDPR subject like the user identifier and the client IP.
  */
 final class ActorSubjectTest extends TestCase
 {

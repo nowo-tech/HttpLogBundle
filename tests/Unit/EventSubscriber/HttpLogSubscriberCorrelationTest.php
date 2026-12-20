@@ -29,7 +29,7 @@ use Symfony\Component\Messenger\Envelope;
 use Symfony\Component\Messenger\MessageBusInterface;
 
 /**
- * 1.27 (Beacon spec 235 FR-002 / FR-005): request_id from the host's correlation provider, upstream_id from a trusted
+ * 1.27 (spec 235 FR-002 / FR-005): request_id from the host's correlation provider, upstream_id from a trusted
  * proxy only.
  */
 final class HttpLogSubscriberCorrelationTest extends TestCase

@@ -650,13 +650,28 @@ $rowKeys->runWithRowKeys(new HttpLogRowKeys('tasks.sync', actor: $user->getId())
 ```
 
 `HttpLogRowKeysContextInterface` is a public alias of `HttpLogContext`: a scope keeps the current tenant, project and
-correlation id, and the per-call option wins over the scope key by key. A named channel takes the keys its
+correlation id, and the per-call option wins over the scope key by key. `HttpLogContext::run()` keeps the scope's keys,
+except that a `run()` for **another tenant** than the enclosing scope's drops the actor (1.31): cross-tenant work done
+on behalf of a user is not tagged with them unless you scope the actor again inside
+(`run($other, fn () => $rowKeys->runWithRowKeys(new HttpLogRowKeys(actor: $id), $fn))`). Entering a tenant from a
+scope without one, or the same tenant, keeps the actor. A named channel takes the keys its
 [resolver](#credential-and-tenant-resolver) returns (`new HttpLogRequestContext(..., feature: 'tasks.sync',
 pathTemplate: '/api/v1/boards/{id}', actor: (string) $user->getId())`); its feature and actor also apply to the outbound
 calls of the request (the request's path template does not). The resolver's values pass the same guard as the
 credential id: a value equal to, containing or prefixing a credential of the request is dropped with a warning that
-never holds it. Keys do not cross a Messenger transport: wrap the handler in `runWithRowKeys()`. A count-only rollup
-event never carries the actor.
+never holds it. A count-only rollup event never carries the actor.
+
+Keys do not cross a Messenger transport unless you opt in: wrap the handler in `runWithRowKeys()`, or (1.31) set
+`messenger.propagate_row_keys: true` ([CONFIGURATION](CONFIGURATION.md#messenger)). The context middleware then adds an
+`HttpLogRowKeysStamp` with the `feature` and `path_template` in scope at the first dispatch, and the actor only while
+`outbound.actor` is on, and restores them around the handler. Each value is checked again when the message is handled,
+and an actor on a message is restored only while `outbound.actor` is on. With the actor on, the user id sits in your
+transport (and failure transport) until the message is handled, and a message queued before that user's erasure still
+writes rows with it when handled: erase again once the queue has drained, or leave `outbound.actor` (or this option)
+off.
+With `messenger.propagate_tenant: false` the handler runs without a tenant, so a `run($tenant)` inside it keeps the
+restored actor (entering a tenant from a scope without one keeps every key): scope the actor again inside, or leave the
+actor off for those messages.
 
 Once mapped: `UsageCall::$feature` / `$pathTemplate` / `$actor`, `CallQuery::withFeatures('tasks.sync')` and
 `withActor(42)` (byte-exact, inside the query's tenant scope), exact `feature` / `actor` filters in the admin list, the

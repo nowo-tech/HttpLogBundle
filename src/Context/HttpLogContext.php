@@ -37,6 +37,11 @@ final class HttpLogContext implements HttpLogContextInterface, HttpLogRowKeysCon
     /**
      * Runs `$fn` with a frame for the tenant (and project); the current Messenger message id is kept.
      *
+     * 1.30: the row keys of the enclosing scope are kept. 1.31 (ZND-I2): when the enclosing scope has another tenant,
+     * its actor is not: the actor was given for that tenant's work, so a row of the inner tenant never carries it unless
+     * the host scopes it again inside (`runWithRowKeys(new HttpLogRowKeys(actor: $id), $fn)`). Feature and path template
+     * are kept.
+     *
      * @template T
      *
      * @param callable(): T $fn
@@ -45,10 +50,13 @@ final class HttpLogContext implements HttpLogContextInterface, HttpLogRowKeysCon
      */
     public function run(string $tenantKey, callable $fn, ?string $projectKey = null): mixed
     {
-        $top = $this->top();
+        $top     = $this->top();
+        $rowKeys = $top->rowKeys;
+        if ($rowKeys instanceof HttpLogRowKeys && $rowKeys->actor !== null && $top->tenantKey !== null && $top->tenantKey !== $tenantKey) {
+            $rowKeys = $rowKeys->withoutActor();
+        }
 
-        // 1.30: the row keys of the enclosing scope are kept
-        return $this->runFrame(new HttpLogFrame($tenantKey, $projectKey, $top->messengerMessageId, rowKeys: $top->rowKeys), $fn);
+        return $this->runFrame(new HttpLogFrame($tenantKey, $projectKey, $top->messengerMessageId, rowKeys: $rowKeys), $fn);
     }
 
     /**

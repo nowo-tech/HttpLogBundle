@@ -192,6 +192,7 @@ Maps **100%** of production files under `src/` (157 units; audit: `git ls-files 
 | `Context/HttpLogFrame.php` | One frame: tenant, project and Messenger message id | FR-CTX-001 |
 | `Messenger/HttpLogContextMiddleware.php` | Adds the stamp on dispatch and pushes a frame while a message is handled | FR-CTX-002 |
 | `Messenger/HttpLogContextStamp.php` | Stable message id and propagated tenant / project | FR-CTX-002 |
+| `Messenger/HttpLogRowKeysStamp.php` | 1.31 opt-in: guarded feature / path template / actor of the dispatching scope | FR-ROWK-008 |
 
 ## Usage capture & buffering
 
@@ -319,7 +320,7 @@ Maps **100%** of production files under `src/` (157 units; audit: `git ls-files 
 | Named inbound channels | 15 |
 | Correlation ids | 1 |
 | Row keys | 4 |
-| Tenant context & Messenger propagation | 5 |
+| Tenant context & Messenger propagation | 6 |
 | Usage capture & buffering | 9 |
 | Usage read API | 8 |
 | Daily rollup | 6 |
@@ -328,4 +329,4 @@ Maps **100%** of production files under `src/` (157 units; audit: `git ls-files 
 | Admin list, export storage & access | 6 |
 | Concurrency | 4 |
 | Runtime settings (1.28) | 6 |
-| **Total** | **157** |
+| **Total** | **158** |

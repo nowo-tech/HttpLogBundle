@@ -10,7 +10,7 @@ use Nowo\HttpLogBundle\Entity\HttpLogEntry;
 use Nowo\HttpLogBundle\Usage\UsageFieldGuard;
 
 /**
- * Maps `feature`, `path_template` and `actor` (1.30, Beacon spec 223 HL-2) and their indexes on usage rows. Registered
+ * Maps `feature`, `path_template` and `actor` (1.30, HL-2) and their indexes on usage rows. Registered
  * only with `nowo_http_log.row_keys.columns: true` while a usage channel (outbound, mailer or a named channel) is enabled:
  * a host that does not enable it keeps its schema (no migration), like the correlation columns. Every reader and writer
  * of the columns checks `hasField(self::FEATURE_FIELD)`. Runs before {@see TablePrefixListener}, which then prefixes the
