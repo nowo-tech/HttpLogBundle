@@ -669,6 +669,9 @@ and an actor on a message is restored only while `outbound.actor` is on. With th
 transport (and failure transport) until the message is handled, and a message queued before that user's erasure still
 writes rows with it when handled: erase again once the queue has drained, or leave `outbound.actor` (or this option)
 off.
+With `messenger.propagate_tenant: false` the handler runs without a tenant, so a `run($tenant)` inside it keeps the
+restored actor (entering a tenant from a scope without one keeps every key): scope the actor again inside, or leave the
+actor off for those messages.
 
 Once mapped: `UsageCall::$feature` / `$pathTemplate` / `$actor`, `CallQuery::withFeatures('tasks.sync')` and
 `withActor(42)` (byte-exact, inside the query's tenant scope), exact `feature` / `actor` filters in the admin list, the
