@@ -127,6 +127,20 @@ final class RollupSchemaTest extends TestCase
         }
     }
 
+    /**
+     * {@see platforms()} without MySQL / MariaDB: there the documented switch-off keeps the column (no block to run).
+     *
+     * @return iterable<string, array{0: string, 1: string, 2: string}>
+     */
+    public static function switchOffPlatforms(): iterable
+    {
+        foreach (self::platforms() as $name => $arguments) {
+            if ($arguments[0] !== 'mysql') {
+                yield $name => $arguments;
+            }
+        }
+    }
+
     #[Test]
     #[DataProvider('platforms')]
     public function documentedDdlLeavesNoSchemaDiff(string $platform, string $source, string $prefixes): void
@@ -219,12 +233,9 @@ final class RollupSchemaTest extends TestCase
      * of one 1.16 key into one bucket (sums, min / max) and leave no schema diff once the option is off.
      */
     #[Test]
-    #[DataProvider('platforms')]
+    #[DataProvider('switchOffPlatforms')]
     public function documentedFeatureSwitchOffMergesTheBuckets(string $platform, string $source, string $prefixes): void
     {
-        if ($platform === 'mysql') {
-            self::markTestSkipped('MySQL / MariaDB may keep the column: no switch-off block.');
-        }
         [$tablePrefix, $tableNamePrefix] = explode('|', $prefixes);
         $file                            = sys_get_temp_dir() . '/http-log-rollup-feature-off-' . bin2hex(random_bytes(6)) . '.sqlite';
         $params                          = ['driver' => 'pdo_sqlite', 'path' => $file];
