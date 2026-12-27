@@ -25,7 +25,10 @@ use function sprintf;
  */
 final readonly class UsageQuery
 {
-    /** Columns a query can group by (`feature` since 1.32, with `rollup.feature` only). */
+    /**
+     * Columns a query can group by. `feature` (1.32) is listed whether or not `rollup.feature` is on: the reader refuses
+     * it at query time when the rollup is not keyed by feature.
+     */
     public const GROUP_KEYS = [...RollupTables::KEY_COLUMNS, RollupTables::FEATURE_COLUMN];
 
     /**
@@ -99,7 +102,8 @@ final readonly class UsageQuery
 
     /**
      * 1.32: only the buckets whose `feature` is one of `$features` (exact match). Needs `rollup.feature`: the reader
-     * refuses the query otherwise. Buckets counted without a feature are stored with none and never match.
+     * refuses the query otherwise. Buckets counted without a feature are stored with none and never match: to read
+     * them, group by `feature` and take the row whose feature is null.
      *
      * @throws InvalidArgumentException on a value the column cannot hold
      */

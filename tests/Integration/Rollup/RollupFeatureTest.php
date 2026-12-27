@@ -170,6 +170,20 @@ final class RollupFeatureTest extends TestCase
     }
 
     #[Test]
+    public function theBackfillGuardsTheFeatureItCopiesFromTheRows(): void
+    {
+        $this->open('sqlite');
+        $this->write($this->capture('clickup_import', '2026-11-06T09:00:00+00:00', rollup: false));
+        $this->write($this->capture('task_sync', '2026-11-06T09:01:00+00:00', rollup: false));
+        // a value edited in the table, that the row-key guard would never have stored
+        $this->db->connection()->executeStatement('UPDATE ' . $this->db->table() . " SET feature = 'sk_live_abcdefghijklmnopqrstuv' WHERE feature = 'task_sync'");
+
+        (new CommandTester(new RollupBackfillCommand($this->store, $this->db, ['outbound' => false])))->execute(['--from' => '2026-11-06', '--to' => '2026-11-06']);
+
+        self::assertSame(['2026-11-06 - - 1', '2026-11-06 - clickup_import 1'], $this->buckets());
+    }
+
+    #[Test]
     public function withoutTheFeatureColumnOfTheRowsTheBackfillStoresNone(): void
     {
         $this->open('sqlite', rowKeys: false);

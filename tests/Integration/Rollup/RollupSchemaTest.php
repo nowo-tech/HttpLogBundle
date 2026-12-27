@@ -43,6 +43,7 @@ use function preg_replace;
 use function random_bytes;
 use function sprintf;
 use function str_replace;
+use function substr;
 use function sys_get_temp_dir;
 use function trim;
 use function unlink;
@@ -211,6 +212,58 @@ final class RollupSchemaTest extends TestCase
 
         self::assertSame([], $diff);
         self::assertSame([['clickup', '', 3]], array_map(static fn (array $r): array => [(string) $r['provider'], (string) $r['feature'], (int) $r['calls']], $kept));
+    }
+
+    /**
+     * 1.32: the documented switch-off statements (`rollup-feature-off`, PostgreSQL / SQLite) merge the per-feature buckets
+     * of one 1.16 key into one bucket (sums, min / max) and leave no schema diff once the option is off.
+     */
+    #[Test]
+    #[DataProvider('platforms')]
+    public function documentedFeatureSwitchOffMergesTheBuckets(string $platform, string $source, string $prefixes): void
+    {
+        if ($platform === 'mysql') {
+            self::markTestSkipped('MySQL / MariaDB may keep the column: no switch-off block.');
+        }
+        [$tablePrefix, $tableNamePrefix] = explode('|', $prefixes);
+        $file                            = sys_get_temp_dir() . '/http-log-rollup-feature-off-' . bin2hex(random_bytes(6)) . '.sqlite';
+        $params                          = ['driver' => 'pdo_sqlite', 'path' => $file];
+        if ($platform !== 'sqlite') {
+            $url = getenv($source);
+            if (!is_string($url) || $url === '') {
+                self::markTestSkipped($source . ' is not set.');
+            }
+            $params = (new DsnParser(['mysql' => 'pdo_mysql', 'postgresql' => 'pdo_pgsql', 'pgsql' => 'pdo_pgsql']))->parse($url);
+            RollupTestPlatforms::dropTables($params);
+        }
+
+        $old   = new UsageTestDatabase(true, $tablePrefix, $tableNamePrefix, $params, rollup: true, rollupFeature: true);
+        $daily = $old->rollupTables->daily;
+        foreach ([['task_sync', 2, 40, '2026-11-01 09:00:00', '2026-11-01 11:00:00'], ['clickup_import', 3, 90, '2026-11-01 08:00:00', '2026-11-01 10:00:00'], ['', 1, 10, '2026-11-01 12:00:00', '2026-11-01 12:00:00']] as [$feature, $calls, $max, $first, $last]) {
+            $old->connection()->insert($daily, ['day' => '2026-11-01', 'channel' => 'outbound', 'provider' => 'clickup', 'feature' => $feature, 'calls' => $calls, 'd_le_50' => $calls, 'duration_ms_max' => $max, 'first_seen_at' => $first, 'last_seen_at' => $last]);
+        }
+        $old->connection()->insert($daily, ['day' => '2026-11-02', 'channel' => 'outbound', 'provider' => 'clickup', 'feature' => 'task_sync', 'calls' => 5, 'first_seen_at' => '2026-11-02 09:00:00', 'last_seen_at' => '2026-11-02 09:00:00']);
+        foreach ($this->ddl($platform, $old->rollupTables, $tablePrefix, 'rollup-feature-off') as $statement) {
+            $old->connection()->executeStatement($statement);
+        }
+        $merged = $old->connection()->fetchAllAssociative('SELECT day, calls, d_le_50, duration_ms_max, first_seen_at, last_seen_at FROM ' . $daily . ' ORDER BY day');
+        $old->connection()->close();
+
+        $new  = new UsageTestDatabase(true, $tablePrefix, $tableNamePrefix, $params, false, true);
+        $diff = (new SchemaTool($new->entityManager))->getUpdateSchemaSql([$new->entityManager->getClassMetadata(HttpLogEntry::class)]);
+        $new->connection()->close();
+
+        if ($platform === 'sqlite') {
+            @unlink($file);
+        } else {
+            RollupTestPlatforms::dropTables($params);
+        }
+
+        self::assertSame([], $diff);
+        self::assertSame(
+            [['2026-11-01', 6, 6, 90, '2026-11-01 08:00:00', '2026-11-01 12:00:00'], ['2026-11-02', 5, 0, 0, '2026-11-02 09:00:00', '2026-11-02 09:00:00']],
+            array_map(static fn (array $r): array => [substr((string) $r['day'], 0, 10), (int) $r['calls'], (int) $r['d_le_50'], (int) $r['duration_ms_max'], substr((string) $r['first_seen_at'], 0, 19), substr((string) $r['last_seen_at'], 0, 19)], $merged),
+        );
     }
 
     /**

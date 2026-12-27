@@ -17,6 +17,7 @@ use Nowo\HttpLogBundle\Rollup\RollupBucket;
 use Nowo\HttpLogBundle\Rollup\RollupTables;
 use Nowo\HttpLogBundle\Rollup\UsageRollupStore;
 use Nowo\HttpLogBundle\Usage\HttpLogChannel;
+use Nowo\HttpLogBundle\Usage\UsageFieldGuard;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -187,7 +188,8 @@ final class RollupBackfillCommand extends Command
                     $this->store->errorStatusMin($channel),
                 );
                 if ($feature) {
-                    $event[RollupTables::FEATURE_COLUMN] = $this->str($row[RowKeysColumnsListener::FEATURE_FIELD] ?? null) ?? '';
+                    // guarded again: a value edited in the table never widens what the rollup keys
+                    $event[RollupTables::FEATURE_COLUMN] = UsageFieldGuard::feature($row[RowKeysColumnsListener::FEATURE_FIELD] ?? null) ?? '';
                 }
                 $key           = implode("\0", [$event['provider'], $event['credential_kind'], $event['credential_id'], $event['tenant_key'], $event[RollupTables::FEATURE_COLUMN] ?? '']);
                 $buckets[$key] = isset($buckets[$key]) ? RollupBucket::add($buckets[$key], $event) : $event;

@@ -899,8 +899,13 @@ $imports = $reader->daily(UsageQuery::forTenant($org->getUuid())->withFeatures('
 - A call without a feature keeps its bucket with an empty feature (`DailyUsage::$feature` is `null`), so totals and
   every query that neither groups nor filters by feature are unchanged. Buckets counted before the migration have no
   feature.
-- `withFeatures()` takes exact labels (byte-exact on every platform) and refuses a value the guard would drop.
-  Grouping or filtering by `feature` without `rollup.feature` throws a `LogicException`.
+- `withFeatures()` takes exact labels (byte-exact on every platform) and refuses a value the guard would drop. It
+  cannot select the calls without a feature: group by `feature` and read the row whose `feature` is `null`.
+- `UsageQuery::GROUP_KEYS` lists `feature` whether or not the option is on; grouping or filtering by `feature` without
+  `rollup.feature` throws a `LogicException` when the query runs.
+- **Cardinality:** use a small, fixed set of labels from your own code. Every distinct label is one more bucket per
+  day / channel / provider / credential / tenant. On a named inbound channel the feature your resolver returns also keys
+  unauthenticated requests: return a constant per route, never a value taken from the request.
 - The key does not need `row_keys.columns`: count-only events and unsampled calls carry their feature too. The backfill
   reads the rows' `feature` only when that column is mapped (otherwise its buckets have none).
 - The feature is a label of your own code, not data from the request: never put ids, names or secrets in it (the guard
