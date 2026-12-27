@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[1.32.0] - 2026-12-27](#1320---2026-12-27)
 - [[1.31.0] - 2026-12-20](#1310---2026-12-20)
 - [[1.30.0] - 2026-12-19](#1300---2026-12-19)
 - [[1.29.0] - 2026-12-16](#1290---2026-12-16)
@@ -64,6 +65,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - [[1.0.0] - 2026-08-03](#100---2026-08-03)
 
 ## [Unreleased]
+
+## [1.32.0] - 2026-12-27
 
 ### Added
 

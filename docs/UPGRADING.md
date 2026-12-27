@@ -5,6 +5,7 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
 ## Table of contents
 
 - [Unreleased](#unreleased)
+- [To 1.32.0](#to-1320)
   - [Rollup feature key (opt-in)](#rollup-feature-key-opt-in)
 - [To 1.31.0](#to-1310)
 - [To 1.30.0](#to-1300)
@@ -93,6 +94,14 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
   - [From this version onward](#from-this-version-onward)
 
 ## Unreleased
+
+## To 1.32.0
+
+From **1.31.0**:
+
+```bash
+composer update nowo-tech/http-log-bundle
+```
 
 From **1.31.0**:
 
