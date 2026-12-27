@@ -393,6 +393,7 @@ jobs:
           vendor/bin/phpunit --no-coverage tests/Integration/Doctrine/ExactCollationTest.php
           vendor/bin/phpunit --no-coverage tests/Integration/Rollup/RollupSchemaTest.php
           vendor/bin/phpunit --no-coverage tests/Integration/Rollup/UsageReaderTest.php
+          vendor/bin/phpunit --no-coverage tests/Integration/Rollup/RollupFeatureTest.php
 
       - name: Exact identifier collation, look-alikes and GDPR ports on MariaDB 11.4 (REQ-SEC-006)
         env:
@@ -401,6 +402,7 @@ jobs:
           vendor/bin/phpunit --no-coverage tests/Integration/Doctrine/ExactCollationTest.php
           vendor/bin/phpunit --no-coverage tests/Integration/Rollup/RollupSchemaTest.php
           vendor/bin/phpunit --no-coverage tests/Integration/Rollup/UsageReaderTest.php
+          vendor/bin/phpunit --no-coverage tests/Integration/Rollup/RollupFeatureTest.php
           vendor/bin/phpunit --no-coverage tests/Integration/Privacy
 
   # REQ-RUNTIME-003: two-connection concurrency tests (request-id race, rollup ledger and buckets, host transaction,

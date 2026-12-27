@@ -27,13 +27,14 @@ final class RollupSql
 {
     /**
      * @param list<string> $columns insert columns, in the order of the bound values
+     * @param list<string> $keyColumns the bucket key ({@see RollupTables::keyColumns()}; 1.32)
      *
      * @throws LogicException on a platform other than MySQL / MariaDB, PostgreSQL or SQLite
      *
      * @return array{sql: string, repeat: list<string>} the statement, and the columns whose values are bound again
      *                                                  after the inserted values (MySQL)
      */
-    public static function upsert(AbstractPlatform $platform, string $table, array $columns): array
+    public static function upsert(AbstractPlatform $platform, string $table, array $columns, array $keyColumns = RollupTables::KEY_COLUMNS): array
     {
         $insert = sprintf('INSERT INTO %s (%s) VALUES (%s)', $table, implode(', ', $columns), implode(', ', array_fill(0, count($columns), '?')));
         $merged = [...RollupTables::COUNTER_COLUMNS, 'duration_ms_max', 'first_seen_at', 'last_seen_at'];
@@ -50,11 +51,11 @@ final class RollupSql
         if ($platform instanceof PostgreSQLPlatform) {
             $insert = sprintf('INSERT INTO %s AS b (%s) VALUES (%s)', $table, implode(', ', $columns), implode(', ', array_fill(0, count($columns), '?')));
 
-            return ['sql' => $insert . self::onConflict('b.', 'EXCLUDED.', 'GREATEST', 'LEAST'), 'repeat' => []];
+            return ['sql' => $insert . self::onConflict($keyColumns, 'b.', 'EXCLUDED.', 'GREATEST', 'LEAST'), 'repeat' => []];
         }
 
         if ($platform instanceof SQLitePlatform) {
-            return ['sql' => $insert . self::onConflict('', 'excluded.', 'MAX', 'MIN'), 'repeat' => []];
+            return ['sql' => $insert . self::onConflict($keyColumns, '', 'excluded.', 'MAX', 'MIN'), 'repeat' => []];
         }
 
         throw new LogicException(sprintf('The HttpLog rollup supports MySQL / MariaDB, PostgreSQL and SQLite only, not %s.', $platform::class));
@@ -81,14 +82,15 @@ final class RollupSql
         return $values;
     }
 
-    private static function onConflict(string $current, string $new, string $greatest, string $least): string
+    /** @param list<string> $keyColumns */
+    private static function onConflict(array $keyColumns, string $current, string $new, string $greatest, string $least): string
     {
         $set   = array_map(static fn (string $c): string => sprintf('%1$s = %2$s%1$s + %3$s%1$s', $c, $current, $new), RollupTables::COUNTER_COLUMNS);
         $set[] = sprintf('duration_ms_max = %s(%sduration_ms_max, %sduration_ms_max)', $greatest, $current, $new);
         $set[] = sprintf('first_seen_at = %s(%sfirst_seen_at, %sfirst_seen_at)', $least, $current, $new);
         $set[] = sprintf('last_seen_at = %s(%slast_seen_at, %slast_seen_at)', $greatest, $current, $new);
 
-        return sprintf(' ON CONFLICT (%s) DO UPDATE SET %s', implode(', ', RollupTables::KEY_COLUMNS), implode(', ', $set));
+        return sprintf(' ON CONFLICT (%s) DO UPDATE SET %s', implode(', ', $keyColumns), implode(', ', $set));
     }
 
     /**

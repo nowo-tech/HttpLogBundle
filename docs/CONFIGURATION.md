@@ -154,6 +154,7 @@ nowo_http_log:
         retention_months: 13              # calendar months, the current one included; null = forever
         dedupe_days: 7                    # life of the exactly-once ledger
         web: false                        # also count the web channel
+        feature: false                    # 1.32: also key the buckets by feature (migration)
     correlation:                          # 1.27: correlation ids, see "correlation"
         use_provider: true                # correlation id from the host's CorrelationIdProviderInterface service, if any
         columns: false                    # correlation_id + upstream_id columns (migration)
@@ -541,6 +542,7 @@ PostgreSQL and SQLite >= 3.24 only.
 | `retention_months` | `13` | Calendar months of buckets kept, the current month included (13 keeps the same month last year; `null` = forever); purge scope `rollup`. An event older than that is not counted. |
 | `dedupe_days` | `7` | Days the ledger keeps an event id after its first processing; must exceed the longest Messenger retry delay (replay the failure transport within it); purge scope `ledger`. Every channel the rollup counts needs `retention_days` >= `dedupe_days` (or `null`): checked at compile time. |
 | `web` | `false` | Also count the web channel (every request its ignores keep, sampled or not) (Q-O6). |
+| `feature` | `false` | 1.32: also key each bucket by the **feature** label of the call (`HttpLogRowKeys` scope or `extra.nowo_http_log.feature`, see [USAGE](USAGE.md#feature-path-template-and-actor-130)), so `UsageQuery` can group (`groupBy('feature')`) and filter (`withFeatures()`) by it. Adds a `feature` column to the daily table and to its unique key: follow the per-platform deploy order of [UPGRADING](UPGRADING.md#rollup-feature-key-opt-in) (MySQL / MariaDB: migration first; PostgreSQL / SQLite: migration and option in the same deploy, consumers stopped). While the table and the option disagree every usage write of a rollup-counted channel fails, the per-call row together with its count (logged and lost with `async: false`, retried then sent to the failure transport with `async: true`). Use a small, fixed set of labels: each distinct label multiplies the daily buckets, and on a named inbound channel the resolver's feature also keys unauthenticated requests. Calls without a feature keep their bucket with an empty feature. Independent of `row_keys.columns` (the backfill reads the rows' `feature` only when that column is mapped). Literal boolean; needs `enabled: true`. |
 
 **Throughput (until the batch handler of HL-1 §9.6 lands):** one bucket serialises its writes (one transaction per
 event; about 170–390 events/s on MySQL with an fsync per commit). Every failed-auth request of a channel lands in its
@@ -891,6 +893,7 @@ secret and makes no outbound request.
 | `rollup.retention_months` | int|null | `13` | no | yes | retention window of a scope that is not served by the port (owner question) |
 | `rollup.dedupe_days` | int | `7` | no | yes | resource limit / timeout / throttle |
 | `rollup.web` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
+| `rollup.feature` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `correlation.use_provider` | bool | `true` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `correlation.columns` | bool | `false` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |
 | `correlation.upstream_headers` | list | `["X-Request-Id", "X-Correlation-Id", "traceparent"]` | no | yes | compile-time wiring: whether a service, listener, route, mapping or class exists, or which one |

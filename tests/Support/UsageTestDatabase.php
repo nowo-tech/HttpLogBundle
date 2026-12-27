@@ -67,9 +67,11 @@ final readonly class UsageTestDatabase implements ManagerRegistry
         bool $correlation = false,
         // 1.30 row_keys.columns (maps feature, path_template and actor)
         bool $rowKeys = false,
+        // 1.32 rollup.feature (the daily buckets are also keyed by feature)
+        bool $rollupFeature = false,
     ) {
         $events             = new EventManager();
-        $this->rollupTables = RollupTables::fromPrefixes($tablePrefix, $tableNamePrefix);
+        $this->rollupTables = RollupTables::fromPrefixes($tablePrefix, $tableNamePrefix, $rollupFeature);
         if ($rollup) {
             $events->addEventListener(ToolEvents::postGenerateSchema, new RollupSchemaListener($this->rollupTables));
         }

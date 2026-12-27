@@ -139,7 +139,7 @@ final readonly class UsageRollupStore
                     // not from the capture, so a late (backlogged) event keeps its full exactly-once window
                     $connection->insert($this->tables->eventSeen, ['event_id' => $capture->eventId, 'day' => $this->today()], [ParameterType::STRING, ParameterType::STRING]);
                 }
-                $this->upsert($connection, RollupBucket::fromCapture($capture, $this->errorStatusMin($capture->channel)));
+                $this->upsert($connection, $this->bucket($capture));
             }, true);
         } catch (UniqueConstraintViolationException) {
             return false;
@@ -149,13 +149,29 @@ final readonly class UsageRollupStore
     }
 
     /**
+     * The bucket of one event: {@see RollupBucket::fromCapture()}, plus (1.32, `rollup.feature`) the capture's feature
+     * ('' without one).
+     *
+     * @return array<string, int|string>
+     */
+    public function bucket(UsageCapture $capture): array
+    {
+        $bucket = RollupBucket::fromCapture($capture, $this->errorStatusMin($capture->channel));
+        if ($this->tables->feature) {
+            $bucket[RollupTables::FEATURE_COLUMN] = $capture->feature ?? '';
+        }
+
+        return $bucket;
+    }
+
+    /**
      * Adds one bucket (or a sum of events) to the daily table.
      *
      * @param array<string, int|string> $bucket {@see RollupBucket} column => value
      */
     public function upsert(Connection $connection, array $bucket): void
     {
-        ['sql' => $sql, 'repeat' => $repeat] = RollupSql::upsert($connection->getDatabasePlatform(), $this->tables->daily, array_map(strval(...), array_keys($bucket)));
+        ['sql' => $sql, 'repeat' => $repeat] = RollupSql::upsert($connection->getDatabasePlatform(), $this->tables->daily, array_map(strval(...), array_keys($bucket)), $this->tables->keyColumns());
         $connection->executeStatement($sql, RollupSql::parameters($bucket, $repeat));
     }
 
@@ -204,7 +220,7 @@ final readonly class UsageRollupStore
     }
 
     /**
-     * Folds every bucket of a credential into the bucket of the same day / channel / provider / tenant with credential
+     * Folds every bucket of a credential into the bucket of the same day / channel / provider / tenant (/ feature) with credential
      * id {@see ERASED_CREDENTIAL_ID} (totals are kept), then deletes them, in one transaction.
      *
      * @return int buckets folded
@@ -233,7 +249,7 @@ final readonly class UsageRollupStore
             foreach ($buckets as $row) {
                 /** @var array<string, int|string> $bucket */
                 $bucket = [];
-                foreach (RollupTables::KEY_COLUMNS as $column) {
+                foreach ($this->tables->keyColumns() as $column) {
                     $bucket[$column] = (string) $this->scalar($row[$column] ?? null);
                 }
                 foreach ([...RollupTables::COUNTER_COLUMNS, 'duration_ms_max'] as $column) {

@@ -10,13 +10,14 @@ use Doctrine\DBAL\Schema\Table;
 use Doctrine\DBAL\Types\Types;
 use Nowo\HttpLogBundle\Doctrine\ExactCollation;
 use Nowo\HttpLogBundle\Doctrine\TablePrefixListener;
+use Nowo\HttpLogBundle\Usage\UsageFieldGuard;
 
 use function is_string;
 use function method_exists;
 
 /**
  * Names and DBAL schema of the two rollup tables (HL-1 §8.3): `<table_prefix><table_name_prefix>daily` (one bucket
- * per UTC day, channel, provider, credential and tenant) and `…event_seen` (the exactly-once ledger of count-only
+ * per UTC day, channel, provider, credential and tenant, and since 1.32 feature with `rollup.feature`) and `…event_seen` (the exactly-once ledger of count-only
  * events). `doctrine.table_prefix` also prefixes their index names, like the entry's.
  */
 final readonly class RollupTables
@@ -63,21 +64,46 @@ final readonly class RollupTables
 
     public const SEEN_INDEX = 'idx_http_log_seen_day';
 
+    /**
+     * 1.32 (`rollup.feature`): the `feature` key column (the host feature label of the call, '' without one), last in
+     * the unique index, and its index for the per-feature sums.
+     */
+    public const FEATURE_COLUMN = 'feature';
+
+    public const FEATURE_INDEX = 'idx_http_log_daily_feature';
+
     public function __construct(
         public string $daily = TablePrefixListener::DEFAULT_TABLE_NAME_PREFIX . self::DAILY_SUFFIX,
         public string $eventSeen = TablePrefixListener::DEFAULT_TABLE_NAME_PREFIX . self::EVENT_SEEN_SUFFIX,
         public string $indexPrefix = '',
+        // 1.32: the bucket is also keyed by feature (rollup.feature)
+        public bool $feature = false,
     ) {
     }
 
-    /** Names for `doctrine.table_prefix` and `doctrine.table_name_prefix` (validated by {@see TablePrefixListener::validate()}). */
-    public static function fromPrefixes(string $tablePrefix = '', string $tableNamePrefix = TablePrefixListener::DEFAULT_TABLE_NAME_PREFIX): self
+    /**
+     * Names for `doctrine.table_prefix` and `doctrine.table_name_prefix` (validated by {@see TablePrefixListener::validate()}),
+     * and (1.32) whether the bucket is keyed by feature.
+     */
+    public static function fromPrefixes(string $tablePrefix = '', string $tableNamePrefix = TablePrefixListener::DEFAULT_TABLE_NAME_PREFIX, bool $feature = false): self
     {
         return new self(
             $tablePrefix . $tableNamePrefix . self::DAILY_SUFFIX,
             $tablePrefix . $tableNamePrefix . self::EVENT_SEEN_SUFFIX,
             $tablePrefix,
+            $feature,
         );
+    }
+
+    /**
+     * The bucket key of this table, in the order of the unique index: {@see KEY_COLUMNS}, then `feature` while the
+     * rollup is keyed by feature.
+     *
+     * @return non-empty-list<string>
+     */
+    public function keyColumns(): array
+    {
+        return $this->feature ? [...self::KEY_COLUMNS, self::FEATURE_COLUMN] : self::KEY_COLUMNS;
     }
 
     public function index(string $name): string
@@ -114,6 +140,9 @@ final readonly class RollupTables
             foreach (self::KEY_LENGTHS as $column => $length) {
                 $daily->addColumn($column, Types::STRING, ['length' => $length, 'default' => ''] + $key);
             }
+            if ($this->feature) {
+                $daily->addColumn(self::FEATURE_COLUMN, Types::STRING, ['length' => UsageFieldGuard::MAX_FEATURE_LENGTH, 'default' => ''] + $key);
+            }
             foreach (self::COUNTER_COLUMNS as $column) {
                 $daily->addColumn($column, Types::BIGINT, ['default' => 0]);
             }
@@ -121,9 +150,12 @@ final readonly class RollupTables
             $daily->addColumn('first_seen_at', Types::DATETIME_MUTABLE);
             $daily->addColumn('last_seen_at', Types::DATETIME_MUTABLE);
             $this->primaryKey($daily, 'id');
-            $daily->addUniqueIndex(self::KEY_COLUMNS, $this->index(self::UNIQUE_KEY));
+            $daily->addUniqueIndex($this->keyColumns(), $this->index(self::UNIQUE_KEY));
             foreach (self::DAILY_INDEXES as $name => $columns) {
                 $daily->addIndex($columns, $this->index($name));
+            }
+            if ($this->feature) {
+                $daily->addIndex([self::FEATURE_COLUMN, 'day'], $this->index(self::FEATURE_INDEX));
             }
         }
 

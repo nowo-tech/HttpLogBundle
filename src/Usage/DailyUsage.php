@@ -44,6 +44,8 @@ final readonly class DailyUsage
         public array $histogram,
         public ?DateTimeImmutable $firstSeenAt,
         public ?DateTimeImmutable $lastSeenAt,
+        // 1.32: the feature label of the group (grouped by `feature`, rollup.feature); null without one
+        public ?string $feature = null,
     ) {
     }
 

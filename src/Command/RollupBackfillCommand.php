@@ -11,10 +11,13 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\Persistence\ManagerRegistry;
 use LogicException;
+use Nowo\HttpLogBundle\Doctrine\RowKeysColumnsListener;
 use Nowo\HttpLogBundle\Entity\HttpLogEntry;
 use Nowo\HttpLogBundle\Rollup\RollupBucket;
+use Nowo\HttpLogBundle\Rollup\RollupTables;
 use Nowo\HttpLogBundle\Rollup\UsageRollupStore;
 use Nowo\HttpLogBundle\Usage\HttpLogChannel;
+use Nowo\HttpLogBundle\Usage\UsageFieldGuard;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -34,7 +37,8 @@ use function sprintf;
  * Builds rollup buckets from per-call rows (HL-1 §9.5), for adoption on a host that already logged rows: only for
  * the days (UTC) on which a channel has no bucket yet, never rewriting a day that has some, never today (live
  * events count it) and never before the rollup cutoff. Counts of a sampled channel are lower bounds (its unsampled
- * successes have no row). Stored times are read in the PHP default time zone (the one they were written in).
+ * successes have no row). Stored times are read in the PHP default time zone (the one they were written in). With
+ * `rollup.feature` (1.32) the rows' `feature` (`row_keys.columns`) keys the buckets; without that column it is ''.
  */
 #[AsCommand(
     name: 'nowo:http-log:rollup:backfill',
@@ -153,6 +157,10 @@ final class RollupBackfillCommand extends Command
         $start   = $day->setTimezone($local)->format('Y-m-d H:i:s');
         $end     = $day->modify('+1 day')->setTimezone($local)->format('Y-m-d H:i:s');
         $fields  = $usage ? [...self::FIELDS, ...self::USAGE_FIELDS] : self::FIELDS;
+        $feature = $this->store->tables()->feature;
+        if ($feature && $usage && $metadata->hasField(RowKeysColumnsListener::FEATURE_FIELD)) {
+            $fields[] = RowKeysColumnsListener::FEATURE_FIELD;
+        }
         $buckets = [];
         $rows    = 0;
         $afterId = 0;
@@ -179,7 +187,11 @@ final class RollupBackfillCommand extends Command
                     true,
                     $this->store->errorStatusMin($channel),
                 );
-                $key           = implode("\0", [$event['provider'], $event['credential_kind'], $event['credential_id'], $event['tenant_key']]);
+                if ($feature) {
+                    // guarded again: a value edited in the table never widens what the rollup keys
+                    $event[RollupTables::FEATURE_COLUMN] = UsageFieldGuard::feature($row[RowKeysColumnsListener::FEATURE_FIELD] ?? null) ?? '';
+                }
+                $key           = implode("\0", [$event['provider'], $event['credential_kind'], $event['credential_id'], $event['tenant_key'], $event[RollupTables::FEATURE_COLUMN] ?? '']);
                 $buckets[$key] = isset($buckets[$key]) ? RollupBucket::add($buckets[$key], $event) : $event;
             }
         } while (count($batch) === self::BATCH);

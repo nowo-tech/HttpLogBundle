@@ -19,6 +19,7 @@ use Nowo\HttpLogBundle\Inbound\RouteTemplateMap;
 use Nowo\HttpLogBundle\Mailer\MailerCaptureListener;
 use Nowo\HttpLogBundle\Privacy\HttpLogUsageEraserInterface;
 use Nowo\HttpLogBundle\Rollup\RollupSchemaListener;
+use Nowo\HttpLogBundle\Rollup\RollupTables;
 use Nowo\HttpLogBundle\Rollup\UsageRollupStore;
 use Nowo\HttpLogBundle\Service\PurgeHttpLogService;
 use Nowo\HttpLogBundle\Usage\HttpLogUsageReaderInterface;
@@ -26,9 +27,11 @@ use Nowo\HttpLogBundle\Usage\UsageEntryWriter;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Config\Definition\BaseNode;
 use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\Definition\Processor;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
+use Symfony\Component\DependencyInjection\ParameterBag\EnvPlaceholderParameterBag;
 use Symfony\Component\DependencyInjection\Reference;
 
 use function str_repeat;
@@ -157,6 +160,41 @@ final class ChannelsRollupExtensionTest extends TestCase
 
         $this->expectException(InvalidConfigurationException::class);
         $this->load(['rollup' => ['enabled' => '%env(bool:ROLLUP)%']]);
+    }
+
+    #[Test]
+    public function theFeatureKeyIsOffByDefaultAndPassedToTheTables(): void
+    {
+        self::assertSame(['', 'nowo_http_log_', false], $this->load(['rollup' => ['enabled' => true]])->getDefinition(RollupTables::class)->getArguments());
+        self::assertSame(['app_', 'log_', true], $this->load(['rollup' => ['enabled' => true, 'feature' => true], 'doctrine' => ['table_prefix' => 'app_', 'table_name_prefix' => 'log_']])->getDefinition(RollupTables::class)->getArguments());
+        // off with the rollup off: nothing is registered
+        self::assertFalse($this->load(['rollup' => ['feature' => false]])->hasDefinition(RollupTables::class));
+    }
+
+    #[Test]
+    public function theFeatureKeyMustBeLiteral(): void
+    {
+        $bag       = new EnvPlaceholderParameterBag();
+        $container = new ContainerBuilder($bag);
+        $container->setParameter('kernel.environment', 'test');
+        $placeholder = $bag->get('env(bool:HTTP_LOG_ROLLUP_FEATURE)');
+        BaseNode::setPlaceholderUniquePrefix($bag->getEnvPlaceholderUniquePrefix());
+
+        try {
+            $this->expectException(InvalidConfigurationException::class);
+            $this->expectExceptionMessage('nowo_http_log.rollup.feature must be a literal boolean');
+            (new NowoHttpLogExtension())->load([['security' => ['allow_unauthenticated' => true], 'rollup' => ['enabled' => true, 'feature' => $placeholder]]], $container);
+        } finally {
+            BaseNode::resetPlaceholders();
+        }
+    }
+
+    #[Test]
+    public function theFeatureKeyNeedsTheRollup(): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+        $this->expectExceptionMessage('rollup.feature needs nowo_http_log.rollup.enabled: true');
+        $this->load(['rollup' => ['feature' => true]]);
     }
 
     #[Test]
