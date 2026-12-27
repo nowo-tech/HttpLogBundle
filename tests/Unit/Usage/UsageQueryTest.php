@@ -65,6 +65,28 @@ final class UsageQueryTest extends TestCase
     }
 
     #[Test]
+    public function featuresFilterAndGroupTheRollupQuery(): void
+    {
+        $base  = UsageQuery::platform();
+        $query = $base->withFeatures('clickup_import', 'tasks.sync')->groupBy('day', 'provider', 'feature');
+        self::assertSame([], $base->features);
+        self::assertSame([['clickup_import', 'tasks.sync'], ['day', 'provider', 'feature']], [$query->features, $query->groupBy]);
+        // every other copy keeps the features
+        $copy = $query->withChannels('outbound')->withProviders('clickup')->withCredential('k', 'a')->between(new DateTimeImmutable('2026-11-01'), new DateTimeImmutable('2026-11-02'))->groupBy('feature');
+        self::assertSame(['clickup_import', 'tasks.sync'], $copy->features);
+        self::assertContains('feature', UsageQuery::GROUP_KEYS);
+
+        foreach (['', 'Clickup import', '1abc', str_repeat('a', 65), 'sk_live_abcdefghijklmnop'] as $invalid) {
+            try {
+                UsageQuery::platform()->withFeatures('ok', $invalid);
+                self::fail('rejected: ' . $invalid);
+            } catch (InvalidArgumentException) {
+            }
+        }
+        self::assertNull((new DailyUsage(null, null, null, null, null, null, 1, 0, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0, [], null, null))->feature);
+    }
+
+    #[Test]
     public function withoutTimedCallsThereIsNoPercentileOrMean(): void
     {
         $usage = new DailyUsage(null, null, null, null, null, null, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, ['le_50' => 0], null, null);

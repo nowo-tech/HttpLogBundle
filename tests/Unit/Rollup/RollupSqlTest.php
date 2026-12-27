@@ -57,6 +57,20 @@ final class RollupSqlTest extends TestCase
     }
 
     #[Test]
+    public function theFeatureKeyJoinsTheConflictTarget(): void
+    {
+        $tables = new RollupTables(feature: true);
+        self::assertSame([...RollupTables::KEY_COLUMNS, 'feature'], $tables->keyColumns());
+        self::assertSame(RollupTables::KEY_COLUMNS, (new RollupTables())->keyColumns());
+
+        $columns = [...$tables->keyColumns(), ...RollupTables::COUNTER_COLUMNS, 'duration_ms_max', 'first_seen_at', 'last_seen_at'];
+        self::assertStringContainsString('ON CONFLICT (day, channel, provider, credential_kind, credential_id, tenant_key, feature) DO UPDATE', RollupSql::upsert(new PostgreSQLPlatform(), 'd', $columns, $tables->keyColumns())['sql']);
+        self::assertStringContainsString('ON CONFLICT (day, channel, provider, credential_kind, credential_id, tenant_key, feature) DO UPDATE', RollupSql::upsert(new SQLitePlatform(), 'd', $columns, $tables->keyColumns())['sql']);
+        // MySQL / MariaDB: the unique index decides, the statement only gains the inserted column
+        self::assertStringContainsString('tenant_key, feature, calls', RollupSql::upsert(new MySQL80Platform(), 'd', $columns, $tables->keyColumns())['sql']);
+    }
+
+    #[Test]
     public function exactComparisonIsBinaryOnMysqlOnly(): void
     {
         self::assertSame('(tenant_key = :t AND CAST(tenant_key AS BINARY) = CAST(:t AS BINARY))', RollupSql::exact(new MySQL80Platform(), 'tenant_key', ':t'));

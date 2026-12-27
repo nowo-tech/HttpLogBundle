@@ -28,6 +28,7 @@ How to capture HTTP traffic, use the admin UI, export, purge, and exclude routes
 - [Named inbound channels](#named-inbound-channels)
   - [Credential and tenant resolver](#credential-and-tenant-resolver)
 - [Daily rollup and read API](#daily-rollup-and-read-api)
+  - [Usage by feature (1.32)](#usage-by-feature-132)
   - [Backfill](#backfill)
 - [Standard Symfony host](#standard-symfony-host)
 - [DDD / hexagonal host](#ddd--hexagonal-host)
@@ -855,7 +856,7 @@ use Nowo\HttpLogBundle\Usage\UsageQuery;
 $days = $reader->daily(UsageQuery::forTenant($org->getUuid())
     ->withChannels('api')
     ->between(new DateTimeImmutable('-29 days'), new DateTimeImmutable())
-    ->groupBy('day', 'credential_id'));                 // any of day, channel, provider, credential_kind, credential_id, tenant_key
+    ->groupBy('day', 'credential_id'));                 // any of day, channel, provider, credential_kind, credential_id, tenant_key (feature: 1.32)
 foreach ($days as $d) {
     $d->day; $d->calls; $d->errors; $d->status4xx; $d->p95UpperBoundMs(); $d->averageMs(); $d->lastSeenAt;
 }
@@ -870,6 +871,40 @@ foreach ($reader->iterateDaily(UsageQuery::platform()->groupBy('day', 'tenant_ke
 - `calls()` returns the allowlisted fields of the usage channels' rows only (never web rows), newest first, keyset
   paginated (`nextCursor`); its time filter compares the stored wall-clock time (PHP default time zone).
 - Days are `DateTimeImmutable` in UTC; label them as UTC on your pages.
+
+### Usage by feature (1.32)
+
+With `rollup.feature: true` ([CONFIGURATION](CONFIGURATION.md#rollup), migration in
+[UPGRADING](UPGRADING.md#rollup-feature-key-opt-in)) each bucket is also keyed by the **feature** of the call: the same
+label as the `feature` row key ([above](#feature-path-template-and-actor-130)), set per call or per scope. Two features
+calling one provider are then summed apart, for example a board sync and a complete import that both call ClickUp:
+
+```php
+use Nowo\HttpLogBundle\Context\HttpLogRowKeys;
+use Nowo\HttpLogBundle\Context\HttpLogRowKeysContextInterface;
+
+// the caller: every outbound call of the unit of work (the innermost scope wins, popped in finally)
+$rowKeys->runWithRowKeys(new HttpLogRowKeys('clickup_import'), fn () => $this->importer->run($job));
+
+// or one call, without depending on the bundle's classes (the option is removed before the request is sent)
+$client->request('GET', $url, ['extra' => ['nowo_http_log' => ['feature' => 'clickup_import']]]);
+
+// the report: calls, errors, bytes… per provider and feature
+foreach ($reader->daily(UsageQuery::platform()->between($from, $to)->groupBy('provider', 'feature')) as $row) {
+    $row->provider; $row->feature; $row->calls;          // feature null: calls made without one
+}
+$imports = $reader->daily(UsageQuery::forTenant($org->getUuid())->withFeatures('clickup_import')->groupBy('day'));
+```
+
+- A call without a feature keeps its bucket with an empty feature (`DailyUsage::$feature` is `null`), so totals and
+  every query that neither groups nor filters by feature are unchanged. Buckets counted before the migration have no
+  feature.
+- `withFeatures()` takes exact labels (byte-exact on every platform) and refuses a value the guard would drop.
+  Grouping or filtering by `feature` without `rollup.feature` throws a `LogicException`.
+- The key does not need `row_keys.columns`: count-only events and unsampled calls carry their feature too. The backfill
+  reads the rows' `feature` only when that column is mapped (otherwise its buckets have none).
+- The feature is a label of your own code, not data from the request: never put ids, names or secrets in it (the guard
+  drops credential-shaped values).
 
 ### Backfill
 

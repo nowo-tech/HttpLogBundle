@@ -171,6 +171,49 @@ final class RollupSchemaTest extends TestCase
     }
 
     /**
+     * 1.32: the documented `rollup.feature` DDL (`rollup-feature-ddl`) on a 1.31 rollup table leaves no schema diff once
+     * the option maps the key, and the migrated table keeps its buckets (with no feature).
+     */
+    #[Test]
+    #[DataProvider('platforms')]
+    public function documentedFeatureDdlLeavesNoSchemaDiff(string $platform, string $source, string $prefixes): void
+    {
+        [$tablePrefix, $tableNamePrefix] = explode('|', $prefixes);
+        $file                            = sys_get_temp_dir() . '/http-log-rollup-feature-' . bin2hex(random_bytes(6)) . '.sqlite';
+        $params                          = ['driver' => 'pdo_sqlite', 'path' => $file];
+        if ($platform !== 'sqlite') {
+            $url = getenv($source);
+            if (!is_string($url) || $url === '') {
+                self::markTestSkipped($source . ' is not set.');
+            }
+            $params = (new DsnParser(['mysql' => 'pdo_mysql', 'postgresql' => 'pdo_pgsql', 'pgsql' => 'pdo_pgsql']))->parse($url);
+            RollupTestPlatforms::dropTables($params);
+        }
+
+        $old       = new UsageTestDatabase(true, $tablePrefix, $tableNamePrefix, $params, rollup: true);
+        $collation = ExactCollation::forConnection($old->connection());
+        $old->connection()->insert($old->rollupTables->daily, ['day' => '2026-11-01', 'channel' => 'outbound', 'provider' => 'clickup', 'calls' => 3, 'first_seen_at' => '2026-11-01 10:00:00', 'last_seen_at' => '2026-11-01 10:00:00']);
+        foreach ($this->ddl($platform, $old->rollupTables, $tablePrefix, 'rollup-feature-ddl') as $statement) {
+            $old->connection()->executeStatement($collation === null ? $statement : str_replace(ExactCollation::MYSQL_NOPAD, $collation, $statement));
+        }
+        $kept = $old->connection()->fetchAllAssociative('SELECT provider, feature, calls FROM ' . $old->rollupTables->daily);
+        $old->connection()->close();
+
+        $new  = new UsageTestDatabase(true, $tablePrefix, $tableNamePrefix, $params, false, true, rollupFeature: true);
+        $diff = (new SchemaTool($new->entityManager))->getUpdateSchemaSql([$new->entityManager->getClassMetadata(HttpLogEntry::class)]);
+        $new->connection()->close();
+
+        if ($platform === 'sqlite') {
+            @unlink($file);
+        } else {
+            RollupTestPlatforms::dropTables($params);
+        }
+
+        self::assertSame([], $diff);
+        self::assertSame([['clickup', '', 3]], array_map(static fn (array $r): array => [(string) $r['provider'], (string) $r['feature'], (int) $r['calls']], $kept));
+    }
+
+    /**
      * doctrine/dbal 3 + PostgreSQL: a rollup table created with the identity id, then converted by the documented
      * statements run as written, leaves no schema diff. While the conversion runs, a concurrent rollup count waits
      * for the lock (here: times out) instead of failing with a NOT NULL violation (audit VB-1).

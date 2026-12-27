@@ -17,7 +17,8 @@ interface HttpLogUsageReaderInterface
     /**
      * Sums of the daily buckets, grouped by the query's keys, in one query.
      *
-     * @throws LogicException when the rollup is not enabled
+     * @throws LogicException when the rollup is not enabled, or (1.32) the query groups or filters by `feature`
+     *                        without `rollup.feature`
      *
      * @return list<DailyUsage>
      */
@@ -26,7 +27,8 @@ interface HttpLogUsageReaderInterface
     /**
      * Same rows as {@see daily()}, streamed (CSV export by the host).
      *
-     * @throws LogicException when the rollup is not enabled
+     * @throws LogicException when the rollup is not enabled, or (1.32) the query groups or filters by `feature`
+     *                        without `rollup.feature`
      *
      * @return iterable<DailyUsage>
      */

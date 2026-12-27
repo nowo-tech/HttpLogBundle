@@ -765,7 +765,7 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
         $messenger = $config['messenger'];
         /** @var array<string, array{path_prefixes: list<string>, routes: list<string>, exclude_path_prefixes: list<string>, exclude_routes: list<string>, sampling_rate: float, error_status_min: int, retention_days: int|null, client_ip: string, user: bool, rollup: bool}> $named */
         $named = $config['channels'];
-        /** @var array{enabled: mixed, retention_months: int|null, dedupe_days: int, web: bool} $rollupConfig */
+        /** @var array{enabled: mixed, retention_months: int|null, dedupe_days: int, web: bool, feature: mixed} $rollupConfig */
         $rollupConfig = $config['rollup'];
 
         $container->registerForAutoconfiguration(HttpLogRequestContextResolverInterface::class)
@@ -789,8 +789,11 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
 
         $alias         = Configuration::ALIAS;
         $rollupEnabled = $rollupConfig['enabled'] === true;
-        $usageColumns  = $outboundEnabled || $mailerEnabled || $named !== [];
-        $channels      = [];
+        if ($rollupConfig['feature'] === true && !$rollupEnabled) {
+            throw new InvalidConfigurationException('nowo_http_log.rollup.feature needs nowo_http_log.rollup.enabled: true.');
+        }
+        $usageColumns = $outboundEnabled || $mailerEnabled || $named !== [];
+        $channels     = [];
         if ($outboundEnabled) {
             $channels[HttpLogChannel::OUTBOUND] = $outbound['retention_days'];
         }
@@ -973,12 +976,15 @@ final class NowoHttpLogExtension extends Extension implements PrependExtensionIn
     {
         /** @var array{table_prefix: string, table_name_prefix: string} $doctrine */
         $doctrine = $config['doctrine'];
-        /** @var array{retention_months: int|null, dedupe_days: int, web: bool} $rollup */
+        /** @var array{retention_months: int|null, dedupe_days: int, web: bool, feature: mixed} $rollup */
         $rollup = $config['rollup'];
+        if (!is_bool($rollup['feature'])) {
+            throw new InvalidConfigurationException('nowo_http_log.rollup.feature must be a literal boolean: it decides the schema of the daily table at compile time (no %env()%).');
+        }
 
         $container->setDefinition(RollupTables::class, (new Definition(RollupTables::class))
             ->setFactory([RollupTables::class, 'fromPrefixes'])
-            ->setArguments([$doctrine['table_prefix'], $doctrine['table_name_prefix']]));
+            ->setArguments([$doctrine['table_prefix'], $doctrine['table_name_prefix'], $rollup['feature']]));
         $container->setDefinition(RollupSchemaListener::class, (new Definition(RollupSchemaListener::class))
             ->setArguments([new Reference(RollupTables::class)])
             ->addTag('doctrine.event_listener', ['event' => 'postGenerateSchema']));

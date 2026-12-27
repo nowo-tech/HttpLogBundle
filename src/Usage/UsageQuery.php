@@ -20,18 +20,20 @@ use function sprintf;
  *
  * ```php
  * $q = UsageQuery::forTenant($org->getUuid())->withChannels('api')->between($from, $to)->groupBy('day', 'credential_id');
+ * $q = UsageQuery::platform()->withProviders('clickup')->groupBy('day', 'provider', 'feature'); // 1.32, rollup.feature
  * ```
  */
 final readonly class UsageQuery
 {
-    /** Columns a query can group by. */
-    public const GROUP_KEYS = RollupTables::KEY_COLUMNS;
+    /** Columns a query can group by (`feature` since 1.32, with `rollup.feature` only). */
+    public const GROUP_KEYS = [...RollupTables::KEY_COLUMNS, RollupTables::FEATURE_COLUMN];
 
     /**
      * @param list<string> $channels
      * @param list<string> $providers
      * @param list<string> $credentialIds
      * @param list<string> $groupBy
+     * @param list<string> $features 1.32: exact feature labels (`rollup.feature`)
      */
     private function __construct(
         public UsageScope $scope,
@@ -42,6 +44,7 @@ final readonly class UsageQuery
         public ?string $fromDay = null,
         public ?string $toDay = null,
         public array $groupBy = ['day'],
+        public array $features = [],
     ) {
     }
 
@@ -58,24 +61,24 @@ final readonly class UsageQuery
 
     public function withChannels(string ...$channels): self
     {
-        return new self($this->scope, array_values($channels), $this->providers, $this->credentialKind, $this->credentialIds, $this->fromDay, $this->toDay, $this->groupBy);
+        return new self($this->scope, array_values($channels), $this->providers, $this->credentialKind, $this->credentialIds, $this->fromDay, $this->toDay, $this->groupBy, $this->features);
     }
 
     public function withProviders(string ...$providers): self
     {
-        return new self($this->scope, $this->channels, array_values($providers), $this->credentialKind, $this->credentialIds, $this->fromDay, $this->toDay, $this->groupBy);
+        return new self($this->scope, $this->channels, array_values($providers), $this->credentialKind, $this->credentialIds, $this->fromDay, $this->toDay, $this->groupBy, $this->features);
     }
 
     /** One credential kind and (optionally) some of its ids; {@see UsageRollupStore::ERASED_CREDENTIAL_ID} names the erased ones. */
     public function withCredential(string $kind, string ...$ids): self
     {
-        return new self($this->scope, $this->channels, $this->providers, $kind, array_values($ids), $this->fromDay, $this->toDay, $this->groupBy);
+        return new self($this->scope, $this->channels, $this->providers, $kind, array_values($ids), $this->fromDay, $this->toDay, $this->groupBy, $this->features);
     }
 
     /** Inclusive UTC days (the time of day and the time zone of the arguments are ignored: their UTC date is used). */
     public function between(DateTimeInterface $from, DateTimeInterface $to): self
     {
-        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->day($from), $this->day($to), $this->groupBy);
+        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->day($from), $this->day($to), $this->groupBy, $this->features);
     }
 
     /**
@@ -91,7 +94,24 @@ final readonly class UsageQuery
             }
         }
 
-        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->fromDay, $this->toDay, array_values($keys));
+        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->fromDay, $this->toDay, array_values($keys), $this->features);
+    }
+
+    /**
+     * 1.32: only the buckets whose `feature` is one of `$features` (exact match). Needs `rollup.feature`: the reader
+     * refuses the query otherwise. Buckets counted without a feature are stored with none and never match.
+     *
+     * @throws InvalidArgumentException on a value the column cannot hold
+     */
+    public function withFeatures(string ...$features): self
+    {
+        foreach ($features as $feature) {
+            if (UsageFieldGuard::feature($feature) !== $feature) {
+                throw new InvalidArgumentException('Invalid feature.');
+            }
+        }
+
+        return new self($this->scope, $this->channels, $this->providers, $this->credentialKind, $this->credentialIds, $this->fromDay, $this->toDay, $this->groupBy, array_values($features));
     }
 
     private function day(DateTimeInterface $time): string

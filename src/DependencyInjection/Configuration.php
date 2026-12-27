@@ -661,6 +661,10 @@ final class Configuration implements ConfigurationInterface
                     ->info('Also count the web channel (Q-O6); off by default.')
                     ->defaultFalse()
                 ->end()
+                ->booleanNode('feature')
+                    ->info('1.32: also key the daily buckets by the feature label of the call (HttpLogRowKeys / extra.nowo_http_log.feature), so UsageQuery can group and filter by feature. Adds the feature column to the daily table and to its unique key (see UPGRADING). Literal boolean.')
+                    ->defaultFalse()
+                ->end()
             ->end();
 
         return $node;

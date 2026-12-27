@@ -5,6 +5,7 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
 ## Table of contents
 
 - [Unreleased](#unreleased)
+  - [Rollup feature key (opt-in)](#rollup-feature-key-opt-in)
 - [To 1.31.0](#to-1310)
 - [To 1.30.0](#to-1300)
   - [`feature`, `path_template` and `actor` columns (opt-in)](#feature-path_template-and-actor-columns-opt-in)
@@ -92,6 +93,82 @@ This document describes how to upgrade between versions of **Http Log Bundle**.
   - [From this version onward](#from-this-version-onward)
 
 ## Unreleased
+
+From **1.31.0**:
+
+```bash
+composer update nowo-tech/http-log-bundle
+```
+
+Nothing to do: `rollup.feature` is off by default and the daily table is unchanged until you enable it. Optional API
+additions: `UsageQuery::withFeatures()`, the `feature` group key, the trailing `DailyUsage::$feature` (`null` by
+default), the trailing `$feature` argument of `RollupTables` / `RollupTables::fromPrefixes()` with
+`RollupTables::keyColumns()`, and the trailing `$keyColumns` argument of `RollupSql::upsert()`.
+
+### Rollup feature key (opt-in)
+
+`nowo_http_log.rollup.feature: true` (with `rollup.enabled: true`) keys each daily bucket by the `feature` label of the
+call too, so `UsageQuery` can group and filter by it ([USAGE](USAGE.md#usage-by-feature-132)). The daily table gains:
+
+- `feature` (`VARCHAR(64) NOT NULL DEFAULT ''`): like the other key columns of this table it stores `''` instead of
+  `NULL` (a `NULL` would never match in the unique key, so every call without a feature would open a new bucket).
+  Existing buckets get `''` (no feature); the reader returns `null` for it;
+- the unique key `uniq_http_log_daily_key` gains `feature` as its last column;
+- the index `idx_http_log_daily_feature (feature, day)`.
+
+Generate the migration with `php bin/console doctrine:migrations:diff`, or apply the SQL (default names; add your
+`doctrine.table_prefix` / `table_name_prefix`; on MariaDB use `utf8mb4_nopad_bin` instead of `utf8mb4_0900_bin`, on
+MySQL older than 8.0.17 `utf8mb4_bin`, i.e. the collation your other key columns of the daily table have).
+
+**Order of the deploy.** MySQL / MariaDB: deploy the migration first, then the configuration (the 1.31 upsert keeps
+working on the new unique key; with the option on and the column missing every rollup write fails). PostgreSQL /
+SQLite: the upsert names its conflict columns, so the code before the option fails on the migrated table and the code
+with the option fails on the old one: run the migration and switch the option on in the **same** deploy, with the
+Messenger consumers of `Nowo\HttpLogBundle\Message\*` stopped meanwhile (with `async: true` a failed rollup write is
+retried by Messenger; with `async: false` it is logged and the count is lost).
+
+<!-- rollup-feature-ddl:mysql -->
+```sql
+ALTER TABLE nowo_http_log_daily ADD feature VARCHAR(64) CHARACTER SET utf8mb4 DEFAULT '' NOT NULL COLLATE `utf8mb4_0900_bin`, DROP INDEX uniq_http_log_daily_key, ADD UNIQUE INDEX uniq_http_log_daily_key (day, channel, provider, credential_kind, credential_id, tenant_key, feature), ADD INDEX idx_http_log_daily_feature (feature, day);
+```
+
+PostgreSQL (one transaction: no write sees the table without its unique key):
+
+<!-- rollup-feature-ddl:postgresql -->
+```sql
+BEGIN;
+ALTER TABLE nowo_http_log_daily ADD feature VARCHAR(64) DEFAULT '' NOT NULL;
+DROP INDEX uniq_http_log_daily_key;
+CREATE UNIQUE INDEX uniq_http_log_daily_key ON nowo_http_log_daily (day, channel, provider, credential_kind, credential_id, tenant_key, feature);
+CREATE INDEX idx_http_log_daily_feature ON nowo_http_log_daily (feature, day);
+COMMIT;
+```
+
+SQLite (>= 3.24):
+
+<!-- rollup-feature-ddl:sqlite -->
+```sql
+BEGIN;
+ALTER TABLE nowo_http_log_daily ADD COLUMN feature VARCHAR(64) DEFAULT '' NOT NULL;
+DROP INDEX uniq_http_log_daily_key;
+CREATE UNIQUE INDEX uniq_http_log_daily_key ON nowo_http_log_daily (day, channel, provider, credential_kind, credential_id, tenant_key, feature);
+CREATE INDEX idx_http_log_daily_feature ON nowo_http_log_daily (feature, day);
+COMMIT;
+```
+
+Then:
+
+```yaml
+# config/packages/nowo_http_log.yaml
+nowo_http_log:
+    rollup:
+        enabled: true
+        feature: true
+```
+
+**Switching it off later** makes `doctrine:schema:update` / `migrations:diff` propose dropping the column and going back
+to the 1.16 unique key: that merges nothing back, so run it only after you deleted or summed the per-feature buckets of
+the same day / channel / provider / credential / tenant (the 1.16 unique key refuses them otherwise).
 
 ## To 1.31.0
 

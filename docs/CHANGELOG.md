@@ -65,6 +65,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Rollup keyed by feature (opt-in, `rollup.feature: false`).** With the option on (it needs `rollup.enabled: true`), each daily bucket is also keyed by the `feature` label of the call (an `HttpLogRowKeys` scope or `extra.nowo_http_log.feature`, the same guard as the 1.30 row key), so calls of one provider made by two features are summed apart. `UsageQuery::withFeatures(...)` filters by exact labels, `groupBy('feature')` groups by it, and `DailyUsage::$feature` (trailing, `null` by default) carries the group's label (`null` for calls without one). The daily table gains a `feature VARCHAR(64) NOT NULL DEFAULT ''` column, last in the unique key, and the index `idx_http_log_daily_feature (feature, day)`; the migration is in UPGRADING. The credential fold and the backfill keep the feature (the backfill reads the rows' `feature` only with `row_keys.columns`). Without the option nothing changes, and a query that groups or filters by `feature` throws a `LogicException`. Literal boolean.
+- `RollupTables` gains the trailing `$feature` argument (also on `fromPrefixes()`) and `keyColumns()`; `RollupSql::upsert()` gains the trailing `$keyColumns` argument (default: the 1.16 key).
+
 ## [1.31.0] - 2026-12-20
 
 ### Added

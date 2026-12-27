@@ -219,12 +219,17 @@ final readonly class HttpLogUsageReader implements HttpLogUsageReaderInterface
         $select[] = 'MIN(first_seen_at) AS first_seen_at';
         $select[] = 'MAX(last_seen_at) AS last_seen_at';
 
+        if (!$tables->feature && ($query->features !== [] || in_array(RollupTables::FEATURE_COLUMN, $query->groupBy, true))) {
+            throw new LogicException('The rollup is not keyed by feature: set nowo_http_log.rollup.feature: true.');
+        }
+
         $platform = $connection->getDatabasePlatform();
         $qb       = $connection->createQueryBuilder()->select(...$select)->from($tables->daily);
         $this->scope($qb, $platform, $query->scope, 'tenant_key');
         $this->in($qb, 'channel', $query->channels, 'channels');
         $this->in($qb, 'provider', $query->providers, 'providers', $platform);
         $this->credential($qb, $platform, 'credential_kind', 'credential_id', $query->credentialKind, $query->credentialIds);
+        $this->in($qb, RollupTables::FEATURE_COLUMN, $query->features, 'features', $platform);
         if ($query->fromDay !== null) {
             $qb->andWhere('day >= :fromDay')->setParameter('fromDay', $query->fromDay);
         }
@@ -325,6 +330,7 @@ final readonly class HttpLogUsageReader implements HttpLogUsageReaderInterface
             $histogram,
             $this->time($row['first_seen_at']),
             $this->time($row['last_seen_at']),
+            $key(RollupTables::FEATURE_COLUMN),
         );
     }
 
