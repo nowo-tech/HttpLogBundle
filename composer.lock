@@ -1338,16 +1338,16 @@
         },
         {
             "name": "nowo-tech/ui-kit-bundle",
-            "version": "v2.88.1",
+            "version": "v2.93.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/UiKitBundle.git",
-                "reference": "1fa811b1c09b9f5c741bd26935aa94fb5f2fe29c"
+                "reference": "e52ef2c0f360c757ee1bdf987548ac5b50532a5d"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/1fa811b1c09b9f5c741bd26935aa94fb5f2fe29c",
-                "reference": "1fa811b1c09b9f5c741bd26935aa94fb5f2fe29c",
+                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/e52ef2c0f360c757ee1bdf987548ac5b50532a5d",
+                "reference": "e52ef2c0f360c757ee1bdf987548ac5b50532a5d",
                 "shasum": ""
             },
             "require": {
@@ -1368,7 +1368,7 @@
             },
             "require-dev": {
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.9.7 || ^0.10.0 || ^0.11.0 || ^0.12.0",
+                "igor-php/igor-php": "^0.9.7 || ^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.13.0",
                 "nowo-tech/brand-contracts": "^1.0",
                 "nowo-tech/phpstan-frankenphp": "^1.0",
                 "phpstan/extension-installer": "^1.0",
@@ -1439,7 +1439,7 @@
                 "issues": "https://github.com/nowo-tech/UiKitBundle/issues",
                 "source": "https://github.com/nowo-tech/UiKitBundle"
             },
-            "time": "2026-12-18T13:18:33+00:00"
+            "time": "2026-12-28T08:04:51+00:00"
         },
         {
             "name": "psr/cache",
@@ -7272,23 +7272,26 @@
         },
         {
             "name": "nowo-tech/migrations-kit-contracts",
-            "version": "v1.0.0",
+            "version": "v1.0.1",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/MigrationsKitContracts.git",
-                "reference": "4e8bac5d985aa177c38b72b80ebf9d87dbb3eb8e"
+                "reference": "68492efb4fa6986ae68b0aefb7648319c10cacf1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/MigrationsKitContracts/zipball/4e8bac5d985aa177c38b72b80ebf9d87dbb3eb8e",
-                "reference": "4e8bac5d985aa177c38b72b80ebf9d87dbb3eb8e",
+                "url": "https://api.github.com/repos/nowo-tech/MigrationsKitContracts/zipball/68492efb4fa6986ae68b0aefb7648319c10cacf1",
+                "reference": "68492efb4fa6986ae68b0aefb7648319c10cacf1",
                 "shasum": ""
             },
             "require": {
-                "php": ">=8.2 <8.6"
+                "php": ">=8.2 <8.7"
             },
             "require-dev": {
                 "friendsofphp/php-cs-fixer": "^3.0",
+                "igor-php/igor-php": "^0.10.0 || ^0.11.0 || ^0.12.0",
+                "nowo-tech/phpstan-frankenphp": "^1.0",
+                "phpstan/extension-installer": "^1.4",
                 "phpstan/phpstan": "^2.0",
                 "phpstan/phpstan-phpunit": "^2.0",
                 "phpunit/phpunit": "^10.0 || ^11.0",
@@ -7330,10 +7333,11 @@
                 "utf8mb4"
             ],
             "support": {
+                "docs": "https://github.com/nowo-tech/MigrationsKitContracts#documentation",
                 "issues": "https://github.com/nowo-tech/MigrationsKitContracts/issues",
                 "source": "https://github.com/nowo-tech/MigrationsKitContracts"
             },
-            "time": "2026-11-13T16:29:59+00:00"
+            "time": "2026-12-13T16:43:26+00:00"
         },
         {
             "name": "nowo-tech/phpstan-frankenphp",
@@ -7427,16 +7431,16 @@
         },
         {
             "name": "nowo-tech/user-kit-bundle",
-            "version": "v1.24.1",
+            "version": "v1.26.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/UserKitBundle.git",
-                "reference": "61daf9c770f69f0cb87c86274ba12d6eb706c54e"
+                "reference": "da4e3566bfb0fbdf00163299c99792aaa8262d05"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/UserKitBundle/zipball/61daf9c770f69f0cb87c86274ba12d6eb706c54e",
-                "reference": "61daf9c770f69f0cb87c86274ba12d6eb706c54e",
+                "url": "https://api.github.com/repos/nowo-tech/UserKitBundle/zipball/da4e3566bfb0fbdf00163299c99792aaa8262d05",
+                "reference": "da4e3566bfb0fbdf00163299c99792aaa8262d05",
                 "shasum": ""
             },
             "require": {
@@ -7448,7 +7452,7 @@
                 "nowo-tech/transaction-contract": "^1.0",
                 "nowo-tech/transaction-doctrine": "^1.8.1",
                 "nowo-tech/ui-kit-bundle": "^2.20",
-                "php": ">=8.2 <8.6",
+                "php": ">=8.2 <8.7",
                 "psr/cache": "^2.0 || ^3.0",
                 "psr/clock": "^1.0",
                 "symfony/clock": "^7.4 || ^8.0",
@@ -7473,11 +7477,16 @@
                 "twig/string-extra": "^3.12",
                 "twig/twig": "^3.12"
             },
+            "conflict": {
+                "nowo-tech/instance-settings-bundle": "<1.25"
+            },
             "require-dev": {
+                "deptrac/deptrac": "^4.7.2",
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.10.0 || ^0.11.0",
+                "igor-php/igor-php": "^0.10.0 || ^0.11.0 || ^0.12.0",
                 "league/flysystem-memory": "^3.29",
                 "nowo-tech/audit-kit-bundle": "^1.16 || ^2.0",
+                "nowo-tech/instance-settings-bundle": "^1.25",
                 "nowo-tech/migrations-kit-bundle": "^2.8",
                 "nowo-tech/phpstan-frankenphp": "^1.4",
                 "nowo-tech/storage-kit-bundle": "^1.6.1 || ^2.0",
@@ -7496,6 +7505,7 @@
                 "symfony/yaml": "^7.4 || ^8.0"
             },
             "suggest": {
+                "nowo-tech/instance-settings-bundle": "^1.25: serve online_threshold from the database (runtime_settings.source: instance_settings, REQ-RUNTIME-004)",
                 "nowo-tech/storage-kit-bundle": "^1.6.1 || ^2.0: default storage of owner_images (profile pictures, organization logos)"
             },
             "type": "symfony-bundle",
@@ -7547,7 +7557,7 @@
                     "type": "github"
                 }
             ],
-            "time": "2026-11-26T16:50:11+00:00"
+            "time": "2026-12-15T07:03:56+00:00"
         },
         {
             "name": "paragonie/constant_time_encoding",
