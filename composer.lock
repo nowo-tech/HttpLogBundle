@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "0e588dd1866e9aae70293444cc00d066",
+    "content-hash": "323b02eca16b5c088fb158b832f01a21",
     "packages": [
         {
             "name": "doctrine/collections",
@@ -6840,16 +6840,16 @@
         },
         {
             "name": "igor-php/igor-php",
-            "version": "v0.12.0",
+            "version": "v0.14.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/igor-php/igor-php.git",
-                "reference": "556d4a041fc9e016118a6c8f2ac3f9ab5d25c3be"
+                "reference": "7872d856bb100918c11b0d003abab91e380a5858"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/igor-php/igor-php/zipball/556d4a041fc9e016118a6c8f2ac3f9ab5d25c3be",
-                "reference": "556d4a041fc9e016118a6c8f2ac3f9ab5d25c3be",
+                "url": "https://api.github.com/repos/igor-php/igor-php/zipball/7872d856bb100918c11b0d003abab91e380a5858",
+                "reference": "7872d856bb100918c11b0d003abab91e380a5858",
                 "shasum": ""
             },
             "require": {
@@ -6900,7 +6900,7 @@
                 "issues": "https://github.com/igor-php/igor-php/issues",
                 "source": "https://github.com/igor-php/igor-php"
             },
-            "time": "2026-12-02T11:13:07+00:00"
+            "time": "2026-12-18T18:27:00+00:00"
         },
         {
             "name": "myclabs/deep-copy",
