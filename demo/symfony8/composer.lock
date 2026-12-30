@@ -1144,7 +1144,7 @@
             "dist": {
                 "type": "path",
                 "url": "/var/http-log-bundle",
-                "reference": "7c1068a219c8427bcc898e91b69ad4cf98790eff"
+                "reference": "e8fc103ab3e208c86ffa37805015cae918827aec"
             },
             "require": {
                 "doctrine/doctrine-bundle": "^2.10 || ^3.0",
@@ -1182,7 +1182,7 @@
             "require-dev": {
                 "dg/bypass-finals": "^1.11",
                 "friendsofphp/php-cs-fixer": "^3.0",
-                "igor-php/igor-php": "^0.10.0 || ^0.11.0 || ^0.12.0",
+                "igor-php/igor-php": "^0.10.0 || ^0.11.0 || ^0.12.0 || ^0.14.0",
                 "nowo-tech/instance-settings-bundle": "^1.25",
                 "nowo-tech/phpstan-frankenphp": "^1.0",
                 "nowo-tech/user-kit-bundle": "^1.14",
@@ -1366,16 +1366,16 @@
         },
         {
             "name": "nowo-tech/transaction-doctrine",
-            "version": "v1.8.1",
+            "version": "v1.9.3",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/transaction-doctrine.git",
-                "reference": "58724e0ca8c3ebe3ff8c675b22a329a3d83d2ea3"
+                "reference": "d6a3176e8c09f10ef0f94223088c30f03fd51fd5"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/transaction-doctrine/zipball/58724e0ca8c3ebe3ff8c675b22a329a3d83d2ea3",
-                "reference": "58724e0ca8c3ebe3ff8c675b22a329a3d83d2ea3",
+                "url": "https://api.github.com/repos/nowo-tech/transaction-doctrine/zipball/d6a3176e8c09f10ef0f94223088c30f03fd51fd5",
+                "reference": "d6a3176e8c09f10ef0f94223088c30f03fd51fd5",
                 "shasum": ""
             },
             "require": {
@@ -1472,8 +1472,8 @@
                 "issues": "https://github.com/nowo-tech/transaction-doctrine/issues",
                 "source": "https://github.com/nowo-tech/transaction-doctrine"
             },
-            "time": "2026-11-20T09:09:22+00:00",
-            "published-time": "2026-11-20T09:23:55+00:00"
+            "time": "2026-11-21T17:23:37+00:00",
+            "published-time": "2026-11-21T17:27:22+00:00"
         },
         {
             "name": "nowo-tech/ui-kit-bundle",
